@@ -9,7 +9,6 @@ use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\event\Timings;
 use pocketmine\item\Item;
-use pocketmine\level\Level;
 
 class Zombie extends WalkingMonster implements Ageable{
     const NETWORK_ID = 32;
@@ -18,7 +17,7 @@ class Zombie extends WalkingMonster implements Ageable{
     public $height = 1.8;
 
     public function getSpeed() : float{
-        return 1.1;
+        return 0.8; // about 2.4 blocks per second
     }
 
     public function initEntity(){
@@ -69,13 +68,7 @@ class Zombie extends WalkingMonster implements Ageable{
 
         $hasUpdate = parent::entityBaseTick($tickDiff, $EnchantL);
 
-        $time = $this->getLevel()->getTime() % Level::TIME_FULL;
-        if(
-            !$this->isOnFire()
-            && ($time < Level::TIME_NIGHT || $time > Level::TIME_SUNRISE)
-        ){
-            $this->setOnFire(100);
-        }
+        $this->burnInSunlight($tickDiff);
 
         Timings::$timerEntityBaseTick->startTiming();
         return $hasUpdate;

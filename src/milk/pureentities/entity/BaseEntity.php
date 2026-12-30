@@ -15,6 +15,7 @@ use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\event\Timings;
 use pocketmine\level\Level;
+use pocketmine\level\sound\LaunchSound;
 use pocketmine\math\Math;
 use pocketmine\math\Vector3;
 use pocketmine\nbt\tag\ByteTag;
@@ -29,6 +30,7 @@ abstract class BaseEntity extends Creature{
     /** @var Vector3|Entity */
     protected $baseTarget = null;
 
+    private $knockbackTime = 0;
     private $movement = true;
     private $friendly = false;
     private $wallcheck = true;
@@ -51,7 +53,7 @@ abstract class BaseEntity extends Creature{
     }
 
     public function isKnockback() : bool{
-        return $this->attackTime > 0;
+        return $this->knockbackTime > 0;
     }
 
     public function isWallCheck() : bool{
@@ -116,6 +118,14 @@ abstract class BaseEntity extends Creature{
         }
     }
 
+    /**
+     * The sound the server itself plays when a player releases a bow or throws something.
+     * Sent from head height to everyone who has this part of the world loaded.
+     */
+    public function playShootSound(){
+        $this->level->addSound(new LaunchSound(new Vector3($this->x, $this->y + $this->height * 0.85, $this->z)));
+    }
+
     public function playAttackAnimation(){
         foreach($this->getViewers() as $player){
             $pk = new \pocketmine\network\protocol\EntityEventPacket();
@@ -149,7 +159,7 @@ abstract class BaseEntity extends Creature{
     }
 
     public function attack($damage, EntityDamageEvent $source){
-        if($this->isKnockback() > 0) return;
+        if($this->attackTime > 0) return;
 
         parent::attack($damage, $source);
 
@@ -157,6 +167,7 @@ abstract class BaseEntity extends Creature{
             return;
         }
 
+        $this->knockbackTime = $this->attackTime;
         $this->stayTime = 0;
         $this->moveTime = 0;
 
@@ -192,6 +203,10 @@ abstract class BaseEntity extends Creature{
 
         if($this->attackTime > 0){
             $this->attackTime -= $tickDiff;
+        }
+
+        if($this->knockbackTime > 0){
+            $this->knockbackTime -= $tickDiff;
         }
 
         Timings::$timerEntityBaseTick->startTiming();
@@ -235,6 +250,31 @@ abstract class BaseEntity extends Creature{
     /** hostile mobs go after players and golems; only zombies also go after villagers */
     public function canCollideWith(Entity $entity) : bool{
         return !($entity instanceof BaseEntity) && parent::canCollideWith($entity);
+    }
+
+    /** creatures this mob hunts even though the usual target filter would skip them */
+    protected function isPrey(Creature $creature) : bool{
+        return $this->huntsVillager($creature);
+    }
+
+    /** true if no solid block is between this mob's head and the target's body */
+    public function canSee(Entity $target) : bool{
+        $from = new Vector3($this->x, $this->y + $this->height * 0.85, $this->z);
+        $dx = $target->x - $from->x;
+        $dy = $target->y + $target->height * 0.6 - $from->y;
+        $dz = $target->z - $from->z;
+        $steps = (int) ceil(sqrt($dx * $dx + $dy * $dy + $dz * $dz) * 4);
+        for($i = 1; $i < $steps; $i++){
+            $block = $this->level->getBlock(new Vector3(
+                Math::floorFloat($from->x + $dx * $i / $steps),
+                Math::floorFloat($from->y + $dy * $i / $steps),
+                Math::floorFloat($from->z + $dz * $i / $steps)
+            ));
+            if($block->isSolid() && !$block->isTransparent()){
+                return false;
+            }
+        }
+        return true;
     }
 
     /** true if the target's body is within $reach blocks of this mob's body */

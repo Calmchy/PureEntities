@@ -62,11 +62,19 @@ class Wolf extends WalkingMonster{
         if($creature instanceof IronGolem || $creature instanceof SnowGolem){
             return false;
         }
+        if($creature instanceof Skeleton){
+            // wolves hunt skeletons on sight, calm or angry, up to 16 blocks away
+            return $creature->isAlive() && !$creature->closed && $distance <= 256;
+        }
         return $this->isAngry() && parent::targetOption($creature, $distance);
     }
 
+    protected function isPrey(Creature $creature) : bool{
+        return $creature instanceof Skeleton;
+    }
+
     public function attackEntity(Entity $player){
-        if($this->attackDelay > 10 && $this->distanceSquared($player) < 1.6){
+        if($this->attackDelay > 10 && $this->inReach($player, 0.6)){
             $this->attackDelay = 0;
 
             $ev = new EntityDamageByEntityEvent($this, $player, EntityDamageEvent::CAUSE_ENTITY_ATTACK, $this->getDamage());

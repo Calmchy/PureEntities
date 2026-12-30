@@ -3,7 +3,9 @@
 namespace milk\pureentities\entity\monster\walking;
 
 use milk\pureentities\entity\monster\WalkingMonster;
+use milk\pureentities\entity\projectile\Aim;
 use pocketmine\entity\Entity;
+use pocketmine\math\Vector3;
 use pocketmine\entity\Projectile;
 use pocketmine\entity\ProjectileSource;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
@@ -12,7 +14,6 @@ use pocketmine\item\Item;
 use pocketmine\block\Block;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\math\Math;
-use pocketmine\level\sound\LaunchSound;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\DoubleTag;
 use pocketmine\nbt\tag\ListTag;
@@ -88,6 +89,10 @@ class SnowGolem extends WalkingMonster implements ProjectileSource{
         return false;
     }
 
+    protected function avoidsWater() : bool{
+        return true;
+    }
+
     public function getName(){
         return "SnowGolem";
     }
@@ -98,22 +103,27 @@ class SnowGolem extends WalkingMonster implements ProjectileSource{
     }
 
     public function attackEntity(Entity $player){
-        if($this->attackDelay > 23  && mt_rand(1, 32) < 4 && $this->distanceSquared($player) <= 55){
+        if($this->attackDelay > 20 && mt_rand(1, 32) < 4 && $this->distanceSquared($player) <= 100 && $this->canSee($player)){
             $this->attackDelay = 0;
-        
+
             $f = 1.2;
-            $yaw = $this->yaw + mt_rand(-220, 220) / 10;
-            $pitch = $this->pitch + mt_rand(-120, 120) / 10;
+            $spread = 0.02;
+            $from = new Vector3($this->x, $this->y + 1.5, $this->z);
+            // aim at the middle of the body, allowing for how far the snowball falls on the way
+            $to = new Vector3($player->x, $player->y + $player->height * 0.55, $player->z);
+            $motion = Aim::solve($from, $to, $f, 0.03, $spread);
+            $yaw = atan2(-$motion->x, $motion->z) * 180 / M_PI;
+            $pitch = -atan2($motion->y, sqrt($motion->x ** 2 + $motion->z ** 2)) * 180 / M_PI;
             $nbt = new CompoundTag("", [
                 "Pos" => new ListTag("Pos", [
-                    new DoubleTag("", $this->x + (-sin($yaw / 180 * M_PI) * cos($pitch / 180 * M_PI) * 0.5)),
-                    new DoubleTag("", $this->y + 1),
-                    new DoubleTag("", $this->z +(cos($yaw / 180 * M_PI) * cos($pitch / 180 * M_PI) * 0.5))
+                    new DoubleTag("", $from->x),
+                    new DoubleTag("", $from->y),
+                    new DoubleTag("", $from->z)
                 ]),
                 "Motion" => new ListTag("Motion", [
-                    new DoubleTag("", -sin($yaw / 180 * M_PI) * cos($pitch / 180 * M_PI)),
-                    new DoubleTag("", -sin($pitch / 180 * M_PI)),
-                    new DoubleTag("", cos($yaw / 180 * M_PI) * cos($pitch / 180 * M_PI))
+                    new DoubleTag("", $motion->x),
+                    new DoubleTag("", $motion->y),
+                    new DoubleTag("", $motion->z)
                 ]),
                 "Rotation" => new ListTag("Rotation", [
                     new FloatTag("", $yaw),
@@ -123,14 +133,12 @@ class SnowGolem extends WalkingMonster implements ProjectileSource{
 
             /** @var Projectile $snowball */
             $snowball = Entity::createEntity("Snowball", $this->chunk, $nbt, $this);
-            $snowball->setMotion($snowball->getMotion()->multiply($f));
-
             $this->server->getPluginManager()->callEvent($launch = new ProjectileLaunchEvent($snowball));
             if($launch->isCancelled()){
                 $snowball->kill();
             }else{
                 $snowball->spawnToAll();
-                $this->level->addSound(new LaunchSound($this), $this->getViewers());
+                $this->playShootSound();
             }
         }
     }

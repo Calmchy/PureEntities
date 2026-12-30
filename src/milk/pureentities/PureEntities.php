@@ -26,6 +26,8 @@ use milk\pureentities\entity\monster\walking\ZombieVillager;
 use milk\pureentities\entity\monster\walking\Witch;
 use milk\pureentities\entity\animal\walking\Villager;
 use milk\pureentities\entity\projectile\FireBall;
+use milk\pureentities\entity\projectile\SmallFireBall;
+use milk\pureentities\entity\projectile\WitchPotion;
 use milk\pureentities\tile\Spawner;
 use pocketmine\block\Air;
 use pocketmine\entity\Entity;
@@ -77,13 +79,15 @@ class PureEntities extends PluginBase implements Listener{
             ZombieVillager::class,
             Villager::class,
             Witch::class,
-            FireBall::class
+            FireBall::class,
+            SmallFireBall::class
         ];
         foreach($classes as $name){
             Entity::registerEntity($name);
             if(
                 $name == IronGolem::class
                 || $name == FireBall::class
+                || $name == SmallFireBall::class
                 || $name == SnowGolem::class
                 || $name == ZombieVillager::class
             ){
@@ -94,6 +98,9 @@ class PureEntities extends PluginBase implements Listener{
                 Item::addCreativeItem($item);
             }
         }
+
+        // no network id of its own, so it does not replace the server's thrown potion
+        Entity::registerEntity(WitchPotion::class, true);
 
         Tile::registerTile(Spawner::class);
 

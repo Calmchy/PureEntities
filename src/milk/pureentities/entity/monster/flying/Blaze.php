@@ -2,114 +2,144 @@
 
 namespace milk\pureentities\entity\monster\flying;
 
-use milk\pureentities\entity\animal\Animal;
-use milk\pureentities\entity\BaseEntity;
 use milk\pureentities\entity\monster\FlyingMonster;
-use milk\pureentities\entity\projectile\FireBall;
+use milk\pureentities\entity\monster\walking\IronGolem;
+use milk\pureentities\entity\monster\walking\SnowGolem;
+use milk\pureentities\entity\projectile\Aim;
+use milk\pureentities\entity\projectile\SmallFireBall;
 use milk\pureentities\PureEntities;
-use pocketmine\block\Liquid;
-use pocketmine\block\Slab;
-use pocketmine\block\Stair;
+use pocketmine\block\Block;
 use pocketmine\entity\Creature;
 use pocketmine\entity\Entity;
-use pocketmine\event\entity\EntityDamageByEntityEvent;
-use pocketmine\event\entity\ProjectileLaunchEvent;
 use pocketmine\entity\ProjectileSource;
+use pocketmine\event\entity\EntityDamageByEntityEvent;
+use pocketmine\event\entity\EntityDamageEvent;
+use pocketmine\event\entity\ProjectileLaunchEvent;
 use pocketmine\item\Item;
 use pocketmine\level\Location;
+use pocketmine\level\sound\FizzSound;
 use pocketmine\level\sound\LaunchSound;
 use pocketmine\math\Math;
-use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
 use pocketmine\Player;
 
 class Blaze extends FlyingMonster implements ProjectileSource{
     const NETWORK_ID = 43;
 
+    // attack timing of the original game, in ticks
+    const CHARGE_TIME = 60;
+    const SHOT_GAP = 6;
+    const SHOTS = 3;
+    const COOLDOWN = 100;
+
+    const FOLLOW_RANGE = 48;
+    const SHOOT_RANGE = 16;
+    const EYE = 1.5;
+
     public $width = 0.72;
     public $height = 1.8;
     public $gravity = 0.04;
+
+    /** 0 = resting, 1 = charging, 2+ = firing */
+    private $phase = 0;
+    private $heightOffset = 0.5;
+    private $heightTime = 0;
+    private $wetTime = 0;
 
     public function initEntity(){
         parent::initEntity();
 
         $this->fireProof = true;
-        $this->setDamage([0, 0, 0, 0]);
+        $this->setDamage([0, 0, 0, 0]); // no melee: it only shoots fireballs
+        $this->attackDelay = self::COOLDOWN; // ready to charge straight away
+    }
+
+    public function entityBaseTick($tickDiff = 1, $EnchantL = 0){
+        $hasUpdate = parent::entityBaseTick($tickDiff, $EnchantL);
+
+        // water hurts a blaze: 1 damage every half second while any part of it is in a pool, lake or sea
+        $this->wetTime -= $tickDiff;
+        if($this->wetTime <= 0 && $this->isAlive() && $this->isTouchingWater()){
+            $this->wetTime = 10;
+            $ev = new EntityDamageEvent($this, EntityDamageEvent::CAUSE_DROWNING, 1);
+            $this->attack($ev->getFinalDamage(), $ev);
+            $this->level->addSound(new FizzSound($this));
+            $hasUpdate = true;
+        }
+        return $hasUpdate;
+    }
+
+    private function isTouchingWater() : bool{
+        $half = $this->width / 2;
+        foreach([0.05, $this->height / 2, $this->height - 0.1] as $up){
+            foreach([[0, 0], [-$half, -$half], [-$half, $half], [$half, -$half], [$half, $half]] as $side){
+                $id = $this->level->getBlockIdAt(
+                    Math::floorFloat($this->x + $side[0]),
+                    Math::floorFloat($this->y + $up),
+                    Math::floorFloat($this->z + $side[1])
+                );
+                if($id === Block::WATER || $id === Block::STILL_WATER){
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public function getName(){
         return "Blaze";
     }
 
+    public function targetOption(Creature $creature, float $distance) : bool{
+        if(!$creature->isAlive() || $creature->closed || $distance > self::FOLLOW_RANGE ** 2){
+            return false;
+        }
+        if($creature instanceof Player){
+            return $creature->isSurvival() && $creature->spawned;
+        }
+        return $creature instanceof IronGolem || $creature instanceof SnowGolem;
+    }
+
     protected function checkTarget(){
-        if($this->isKnockback()){
+        $target = $this->baseTarget;
+        if($target instanceof Creature && $this->targetOption($target, $this->distanceSquared($target))){
             return;
         }
 
-        $target = $this->baseTarget;
-        if(!($target instanceof Creature) or !$this->targetOption($target, $this->distanceSquared($target))){
-            $near = PHP_INT_MAX;
-            foreach ($this->getLevel()->getEntities() as $creature){
-                if($creature === $this || !($creature instanceof Creature) || $creature instanceof Animal){
-                    continue;
-                }
-
-                if($creature instanceof BaseEntity && $creature->isFriendly() == $this->isFriendly()){
-                    continue;
-                }
-
-                if(($distance = $this->distanceSquared($creature)) > $near or !$this->targetOption($creature, $distance)){
-                    continue;
-                }
-
+        $best = null;
+        $near = PHP_INT_MAX;
+        foreach($this->getLevel()->getEntities() as $creature){
+            if($creature === $this || !($creature instanceof Creature)){
+                continue;
+            }
+            $distance = $this->distanceSquared($creature);
+            if($distance < $near && $this->targetOption($creature, $distance) && $this->canSee($creature)){
                 $near = $distance;
-                $this->baseTarget = $creature;
+                $best = $creature;
             }
         }
 
-        if(
-            $this->baseTarget instanceof Creature
-            && $this->baseTarget->isAlive()
-        ){
+        if($best !== null){
+            $this->baseTarget = $best;
             return;
         }
 
-        if($this->moveTime <= 0 or !$this->baseTarget instanceof Vector3){
-            $x = mt_rand(20, 100);
-            $z = mt_rand(20, 100);
-            $this->moveTime = mt_rand(300, 1200);
-            $this->baseTarget = $this->add(mt_rand(0, 1) ? $x : -$x, 0, mt_rand(0, 1) ? $z : -$z);
+        if($target instanceof Creature){
+            $this->baseTarget = null;
+            $this->stopCharging();
+        }
+
+        // wander around
+        if($this->moveTime <= 0 || !($this->baseTarget instanceof Vector3)){
+            $this->moveTime = mt_rand(100, 300);
+            $this->baseTarget = $this->add(mt_rand(-8, 8), 0, mt_rand(-8, 8));
         }
     }
 
-    /**
-     * @param int $dx
-     * @param int $dz
-     *
-     * @return bool
-     */
-    protected function checkJump($dx, $dz){
-        if($this->motionY < 0){
-            return false;
-        }
-
-        if($this->motionY == $this->gravity * 2){
-            return $this->level->getBlock(new Vector3(Math::floorFloat($this->x), (int) $this->y, Math::floorFloat($this->z))) instanceof Liquid;
-        }else if($this->level->getBlock(new Vector3(Math::floorFloat($this->x), (int) ($this->y + 0.8), Math::floorFloat($this->z))) instanceof Liquid){
-            $this->motionY = $this->gravity * 2;
-            return true;
-        }
-
-        if($this->stayTime > 0){
-            return false;
-        }
-
-        $block = $this->level->getBlock($this->add($dx, 0, $dz));
-        if($block instanceof Slab || $block instanceof Stair){
-            $this->motionY = 0.5;
-            return true;
-        }
-        return false;
+    private function stopCharging(){
+        $this->phase = 0;
+        $this->attackDelay = 0;
+        $this->setDataFlag(self::DATA_FLAGS, self::DATA_FLAG_ONFIRE, false);
     }
 
     public function updateMove($tickDiff){
@@ -118,103 +148,131 @@ class Blaze extends FlyingMonster implements ProjectileSource{
         }
 
         if($this->isKnockback()){
+            $this->motionY = min($this->motionY, 0.3) - 0.04 * $tickDiff;
             $this->move($this->motionX * $tickDiff, $this->motionY * $tickDiff, $this->motionZ * $tickDiff);
             $this->updateMovement();
             return null;
         }
 
-        $before = $this->baseTarget;
         $this->checkTarget();
-        if($this->baseTarget instanceof Player or $before !== $this->baseTarget){
-            $x = $this->baseTarget->x - $this->x;
-            $y = $this->baseTarget->y - $this->y;
-            $z = $this->baseTarget->z - $this->z;
+        $target = $this->baseTarget;
 
-            $diff = abs($x) + abs($z) ?: 1;
-            if($x ** 2 + $z ** 2 < 0.5){
-                $this->motionX = 0;
-                $this->motionZ = 0;
-            }else{
-                if($this->baseTarget instanceof Creature){
-                    $this->motionX = 0;
-                    $this->motionZ = 0;
-                    if($this->distance($this->baseTarget) > $this->y - $this->getLevel()->getHighestBlockAt((int) $this->x, (int) $this->z)){
-                        $this->motionY = $this->gravity;
-                    }else{
-                        $this->motionY = 0;
-                    }
-                }else{
-                    $this->motionX = $this->getSpeed() * 0.15 * ($x / $diff);
-                    $this->motionZ = $this->getSpeed() * 0.15 * ($z / $diff);
-                }
-            }
-            $this->yaw = rad2deg(-atan2($x / $diff, $z / $diff));
-            $this->pitch = $y == 0 ? 0 : rad2deg(-atan2($y, sqrt($x ** 2 + $z ** 2)));
+        $x = $target->x - $this->x;
+        $y = $target->y - $this->y;
+        $z = $target->z - $this->z;
+        $flat = sqrt($x * $x + $z * $z);
+
+        $fighting = $target instanceof Creature;
+        // only move closer when out of range or out of sight, never while charging or firing
+        $move = $flat > 0.5;
+        if($fighting){
+            $move = $this->phase === 0 && ($flat > self::SHOOT_RANGE || (!$this->canSee($target) && $flat > 0.9));
         }
+        if($move){
+            $speed = $fighting ? 0.12 : 0.06;
+            $this->motionX = $speed * $x / $flat;
+            $this->motionZ = $speed * $z / $flat;
+        }else{
+            $this->motionX = 0;
+            $this->motionZ = 0;
+            if(!$fighting){
+                $this->moveTime = 0;
+            }
+        }
+
+        // hover a little above the target and otherwise sink slowly
+        $this->heightTime -= $tickDiff;
+        if($this->heightTime <= 0){
+            $this->heightTime = 100;
+            $this->heightOffset = max(0, min(3, 0.5 + Aim::gaussian()));
+        }
+        if($fighting && $this->y + self::EYE < $target->y + $target->height * 0.9 + $this->heightOffset){
+            $this->motionY += (0.3 - $this->motionY) * 0.3;
+        }else{
+            $this->motionY = ($this->motionY - 0.08) * ($fighting ? 0.6 : 0.4);
+        }
+
+        if($flat > 0.01){
+            $this->yaw = rad2deg(atan2(-$x, $z));
+        }
+        $this->pitch = $fighting ? rad2deg(-atan2($y + $target->height * 0.5 - self::EYE, $flat)) : 0;
 
         $dx = $this->motionX * $tickDiff;
         $dz = $this->motionZ * $tickDiff;
-        $isJump = $this->checkJump($dx, $dz);
-        if($this->stayTime > 0){
-            $this->stayTime -= $tickDiff;
-            $this->move(0, $this->motionY * $tickDiff, 0);
-        }else{
-            $be = new Vector2($this->x + $dx, $this->z + $dz);
-            $this->move($dx, $this->motionY * $tickDiff, $dz);
-            $af = new Vector2($this->x, $this->z);
+        $wantX = $this->x + $dx;
+        $wantZ = $this->z + $dz;
+        $this->move($dx, $this->motionY * $tickDiff, $dz);
 
-            if(($be->x != $af->x || $be->y != $af->y) && !$isJump){
-                $this->moveTime -= 90 * $tickDiff;
+        // a wall in the way: fly up and over it
+        if(($dx != 0 || $dz != 0) && (abs($wantX - $this->x) > 0.001 || abs($wantZ - $this->z) > 0.001)){
+            $this->motionY = 0.25;
+            if(!$fighting){
+                $this->moveTime -= 30 * $tickDiff;
             }
         }
-
-        if(!$isJump){
-            if($this->onGround){
-                $this->motionY = 0;
-            }elseif($this->motionY > -$this->gravity * 4){
-                $this->motionY = -$this->gravity * 4;
-            }else{
-                $this->motionY -= $this->gravity;
-            }
+        if($this->onGround && $this->motionY < 0){
+            $this->motionY = 0;
         }
+
         $this->updateMovement();
         return $this->baseTarget;
     }
 
     public function attackEntity(Entity $player){
-        if($this->attackDelay > 20 && mt_rand(1, 32) < 4 && $this->distance($player) <= 18){
+        if(!($player instanceof Creature) || !$player->isAlive()){
+            return;
+        }
+
+        // ranged: light up, fire a volley of three, cool down
+        if($this->phase === 0){
+            if($this->attackDelay >= self::COOLDOWN && $this->canSee($player)){
+                $this->phase = 1;
+                $this->attackDelay = 0;
+                $this->setDataFlag(self::DATA_FLAGS, self::DATA_FLAG_ONFIRE, true);
+            }
+        }elseif($this->attackDelay >= ($this->phase === 1 ? self::CHARGE_TIME : self::SHOT_GAP)){
             $this->attackDelay = 0;
-
-            $f = 1.2;
-            $yaw = $this->yaw + mt_rand(-220, 220) / 10;
-            $pitch = $this->pitch + mt_rand(-120, 120) / 10;
-            $pos = new Location(
-                $this->x + (-sin($yaw / 180 * M_PI) * cos($pitch / 180 * M_PI) * 0.5),
-                $this->getEyeHeight(),
-                $this->z +(cos($yaw / 180 * M_PI) * cos($pitch / 180 * M_PI) * 0.5),
-                $yaw,
-                $pitch,
-                $this->level
-            );
-            $fireball = PureEntities::create("FireBall", $pos, $this);
-            if(!($fireball instanceof FireBall)){
-                return;
+            if($this->canSee($player)){
+                $this->shoot($player);
             }
-
-            $fireball->setExplode(true);
-            $fireball->setMotion(new Vector3(
-                -sin(rad2deg($yaw)) * cos(rad2deg($pitch)) * $f * $f,
-                -sin(rad2deg($pitch)) * $f * $f,
-                cos(rad2deg($yaw)) * cos(rad2deg($pitch)) * $f * $f
-            ));
-
-            $this->server->getPluginManager()->callEvent($launch = new ProjectileLaunchEvent($fireball));
-            if($launch->isCancelled()){
-                $fireball->kill();
-            }else{
-                $fireball->spawnToAll();
-                $this->level->addSound(new LaunchSound($this), $this->getViewers());
+            if(++$this->phase > self::SHOTS){
+                $this->stopCharging();
             }
+        }
+    }
+
+    private function shoot(Entity $target){
+        $from = new Vector3($this->x, $this->y + self::EYE, $this->z);
+        // the original scatters shots more the farther away the target is
+        $scatter = sqrt($this->distance($target)) * 0.25;
+        $dx = $target->x - $from->x + Aim::gaussian() * $scatter;
+        $dy = $target->y + $target->height * 0.5 - $from->y;
+        $dz = $target->z - $from->z + Aim::gaussian() * $scatter;
+        $length = sqrt($dx * $dx + $dy * $dy + $dz * $dz) ?: 1;
+        $motion = new Vector3($dx / $length * 0.9, $dy / $length * 0.9, $dz / $length * 0.9);
+
+        // start in front of the blaze, but never beyond a target standing right against it
+        $ahead = min(0.7, $this->distance($target) * 0.3);
+        $pos = new Location(
+            $from->x + $motion->x * $ahead,
+            $from->y + $motion->y * $ahead,
+            $from->z + $motion->z * $ahead,
+            rad2deg(atan2(-$dx, $dz)),
+            rad2deg(-atan2($dy, sqrt($dx * $dx + $dz * $dz))),
+            $this->level
+        );
+        $fireball = PureEntities::create("SmallFireBall", $pos, $this);
+        if(!($fireball instanceof SmallFireBall)){
+            return;
+        }
+        $fireball->setMotion($motion);
+
+        $this->server->getPluginManager()->callEvent($launch = new ProjectileLaunchEvent($fireball));
+        if($launch->isCancelled()){
+            $fireball->kill();
+        }else{
+            $fireball->spawnToAll();
+            $this->level->addSound(new LaunchSound($this), $this->getViewers());
         }
     }
 

@@ -178,14 +178,8 @@ class Creeper extends WalkingMonster implements Explosive{
 
     public function getDrops(){
         if($this->lastDamageCause instanceof EntityDamageByEntityEvent){
-            switch(mt_rand(0, 2)){
-                case 0:
-                    return [Item::get(Item::FLINT, 0, 1)];
-                case 1:
-                    return [Item::get(Item::GUNPOWDER, 0, 1)];
-                case 2:
-                    return [Item::get(Item::REDSTONE_DUST, 0, 1)];
-            }
+            $count = mt_rand(0, 2);
+            return $count > 0 ? [Item::get(Item::GUNPOWDER, 0, $count)] : [];
         }
         return [];
     }

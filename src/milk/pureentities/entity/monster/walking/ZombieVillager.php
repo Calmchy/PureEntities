@@ -15,7 +15,7 @@ class ZombieVillager extends WalkingMonster{
     public $height = 1.8;
 
     public function getSpeed() : float{
-        return 1.1;
+        return 0.8; // about 2.4 blocks per second
     }
 
     public function initEntity(){
@@ -26,6 +26,12 @@ class ZombieVillager extends WalkingMonster{
 
     public function getName(){
         return "ZombieVillager";
+    }
+
+    public function entityBaseTick($tickDiff = 1, $EnchantL = 0){
+        $hasUpdate = parent::entityBaseTick($tickDiff, $EnchantL);
+        $this->burnInSunlight($tickDiff);
+        return $hasUpdate;
     }
 
     public function attackEntity(Entity $player){

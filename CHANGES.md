@@ -11,3 +11,32 @@ Based on [PureEntities](https://github.com/LeinneSW/PureEntities) by milk0417 / 
 - Fixed divide-by-zero errors when a mob stands on its target.
 
 Build with `php -d phar.readonly=0 build.php`.
+
+## 1.1
+
+- Snow golems stop at the water's edge and walk out if pushed in; they no longer try to swim or wade after a target.
+- Skeletons and snow golems aim at the body and allow for projectile drop, and only shoot with line of sight.
+- Villagers run from zombies and attackers; when calm they stroll, pause, look around and watch nearby players.
+- Zombies and zombie villagers are slower.
+- Wolves hunt skeletons.
+- Blazes rewritten: hover and approach, melee, charge then fire three small fireballs, cool down.
+- Fixed mobs stalling in water just short of the bank.
+
+## 1.2
+
+- Skeletons shelter in water within 16 blocks during the day, stop burning there, and keep shooting.
+- Skeletons run from wolves within 8 blocks.
+- Blazes no longer melee or charge up to their target; they hold position and shoot.
+
+## 1.3
+
+- Skeleton (and snow golem) shots play the launch sound at an audible pitch.
+- Creepers drop 0-2 gunpowder only.
+- Zombies, zombie villagers and skeletons burn only in open sunlight: not at night, in shade, rain or water.
+- Burning or drowning no longer freezes a mob's AI.
+- Witches throw splash potions: slowness, poison, weakness or harming.
+
+## 1.4
+
+- Blazes take damage while touching water.
+- Skeletons, snow golems and witches play the server's own bow/throw sound, sent from head height to nearby players.

@@ -11,6 +11,7 @@ use pocketmine\math\Math;
 use pocketmine\math\Vector2;
 use pocketmine\math\Vector3;
 use pocketmine\entity\Creature;
+use pocketmine\entity\Entity;
 
 abstract class WalkingEntity extends BaseEntity{
 
@@ -24,6 +25,15 @@ abstract class WalkingEntity extends BaseEntity{
         return 0.7;
     }
 
+    /** squared distance to the current target at which to stop */
+    protected function getStopRange(){
+        // a bank is walked right onto; stopping short of it would leave the mob in the water
+        if($this->baseTarget === $this->shore){
+            return 0.01;
+        }
+        return $this->baseTarget instanceof Creature ? $this->getStopDistance() : 0.7;
+    }
+
     protected function checkTarget(){
         if($this->isKnockback()){
             return;
@@ -33,11 +43,11 @@ abstract class WalkingEntity extends BaseEntity{
         if(!$target instanceof Creature or !$this->targetOption($target, $this->distanceSquared($target))){
             $near = PHP_INT_MAX;
             foreach ($this->getLevel()->getEntities() as $creature){
-                if($creature === $this || !($creature instanceof Creature) || ($creature instanceof Animal && !$this->huntsVillager($creature))){
+                if($creature === $this || !($creature instanceof Creature) || ($creature instanceof Animal && !$this->isPrey($creature))){
                     continue;
                 }
 
-                if($creature instanceof BaseEntity && $creature->isFriendly() == $this->isFriendly() && !$this->huntsVillager($creature)){
+                if($creature instanceof BaseEntity && $creature->isFriendly() == $this->isFriendly() && !$this->isPrey($creature)){
                     continue;
                 }
 
@@ -60,11 +70,14 @@ abstract class WalkingEntity extends BaseEntity{
             }
         }
 
-        if($this->baseTarget instanceof Creature && $this->baseTarget->isAlive()){
+        // a mob that hates water gets out first, even in the middle of a fight
+        $escaping = $this->avoidsWater() && $this->isWaterAt($this->y + 0.05);
+
+        if(!$escaping && $this->baseTarget instanceof Creature && $this->baseTarget->isAlive()){
             return;
         }
 
-        // swimming with nothing to chase: head for the closest bank
+        // in water with nothing better to do: head for the closest bank
         if($this->isWaterAt($this->y + 0.05) && ($this->moveTime <= 0 || $this->baseTarget === null || $this->baseTarget !== $this->shore)){
             $this->shore = $this->findShore();
             if($this->shore !== null){
@@ -86,7 +99,40 @@ abstract class WalkingEntity extends BaseEntity{
         return true;
     }
 
-    private function isWaterAt($y) : bool{
+    /** true for mobs that never walk into water by themselves */
+    protected function avoidsWater() : bool{
+        return false;
+    }
+
+    /** true if walking this way would put any part of the mob into (or over) water */
+    protected function isWaterAhead($dx, $dz) : bool{
+        $length = sqrt($dx * $dx + $dz * $dz);
+        if($length <= 0){
+            return false;
+        }
+        $nx = $dx / $length;
+        $nz = $dz / $length;
+        $half = $this->width / 2;
+        $ahead = $half + max(0.3, $length);
+        foreach([-$half, 0, $half] as $side){
+            $x = Math::floorFloat($this->x + $nx * $ahead - $nz * $side);
+            $z = Math::floorFloat($this->z + $nz * $ahead + $nx * $side);
+            $y = Math::floorFloat($this->y + 0.05);
+            // look down a few blocks so it does not drop off a bank either
+            for($depth = 0; $depth <= 3; $depth++){
+                $block = $this->level->getBlock(new Vector3($x, $y - $depth, $z));
+                if($block instanceof Liquid){
+                    return true;
+                }
+                if($block->isSolid()){
+                    break;
+                }
+            }
+        }
+        return false;
+    }
+
+    protected function isWaterAt($y) : bool{
         return $this->level->getBlock(new Vector3(Math::floorFloat($this->x), Math::floorFloat($y), Math::floorFloat($this->z))) instanceof Liquid;
     }
 
@@ -137,6 +183,45 @@ abstract class WalkingEntity extends BaseEntity{
         }
         $probe = max(0.1, min(0.4, $this->eyeHeight - 0.2));
         $this->motionY = $this->isWaterAt($this->y + $probe) ? 0.1 : -0.02;
+        return true;
+    }
+
+    /** a spot away from the threat, turning aside if a wall, water or a drop is in the way */
+    protected function escapePoint(Entity $threat) : Vector3{
+        $away = atan2($this->z - $threat->z, $this->x - $threat->x);
+        foreach([0, 45, -45, 90, -90, 135, -135] as $turn){
+            $angle = $away + deg2rad($turn);
+            if($this->isOpen(cos($angle), sin($angle))){
+                return new Vector3($this->x + cos($angle) * 8, $this->y, $this->z + sin($angle) * 8);
+            }
+        }
+        return new Vector3($this->x + cos($away) * 8, $this->y, $this->z + sin($away) * 8);
+    }
+
+    protected function isOpen($nx, $nz) : bool{
+        $y = Math::floorFloat($this->y + 0.05);
+        for($step = 1; $step <= 3; $step++){
+            $x = Math::floorFloat($this->x + $nx * $step);
+            $z = Math::floorFloat($this->z + $nz * $step);
+            // head height blocked = wall (a single step up can be jumped)
+            if($this->level->getBlock(new Vector3($x, $y + 1, $z))->isSolid()){
+                return false;
+            }
+            $ground = false;
+            for($depth = 0; $depth <= 3; $depth++){
+                $block = $this->level->getBlock(new Vector3($x, $y - $depth, $z));
+                if($block instanceof Liquid){
+                    return false;
+                }
+                if($block->isSolid()){
+                    $ground = true;
+                    break;
+                }
+            }
+            if(!$ground){
+                return false;
+            }
+        }
         return true;
     }
 
@@ -217,7 +302,7 @@ abstract class WalkingEntity extends BaseEntity{
             $z = $this->baseTarget->z - $this->z;
 
             $diff = abs($x) + abs($z) ?: 1;
-            if($x ** 2 + $z ** 2 < ($this->baseTarget instanceof Creature ? $this->getStopDistance() : 0.7)){
+            if($x ** 2 + $z ** 2 < $this->getStopRange()){
                 $this->motionX = 0;
                 $this->motionZ = 0;
             }else{
@@ -230,6 +315,13 @@ abstract class WalkingEntity extends BaseEntity{
 
         $dx = $this->motionX * $tickDiff;
         $dz = $this->motionZ * $tickDiff;
+        if($this->avoidsWater() && !$this->isWaterAt($this->y + 0.05) && $this->isWaterAhead($dx, $dz)){
+            // stop at the edge; a wandering mob picks another way on the next tick
+            $dx = $dz = $this->motionX = $this->motionZ = 0;
+            if(!($this->baseTarget instanceof Creature)){
+                $this->moveTime = 0;
+            }
+        }
         $isJump = $this->checkJump($dx, $dz);
         if($this->stayTime > 0){
             $this->stayTime -= $tickDiff;

@@ -4,11 +4,13 @@ namespace milk\pureentities\entity\monster;
 
 use milk\pureentities\entity\monster\walking\Enderman;
 use milk\pureentities\entity\WalkingEntity;
+use pocketmine\block\Block;
 use pocketmine\block\Water;
 use pocketmine\entity\Effect;
 use pocketmine\entity\Entity;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\event\Timings;
+use pocketmine\level\Level;
 use pocketmine\math\Math;
 use pocketmine\math\Vector3;
 use pocketmine\Player;
@@ -89,6 +91,65 @@ abstract class WalkingMonster extends WalkingEntity implements Monster{
 
         if($difficulty >= 1 && $difficulty <= 3){
             $this->maxDamage[$difficulty] = max((int) $damage, $this->getMaxDamage($difficulty));
+        }
+    }
+
+    private $sunCheck = 0;
+
+    /** true between sunrise and sunset in a dry overworld, as in the original game */
+    protected function isSunUp() : bool{
+        if($this->level->getName() === "nether"){
+            return false;
+        }
+        if(method_exists($this->level, "getWeather")){
+            $weather = $this->level->getWeather();
+            if($weather->isRainy() || $weather->isRainyThunder()){
+                return false;
+            }
+        }
+        $time = $this->level->getTime() % Level::TIME_FULL;
+        return $time < 12500 || $time > 23450;
+    }
+
+    protected function inWater() : bool{
+        $id = $this->level->getBlockIdAt(Math::floorFloat($this->x), Math::floorFloat($this->y + 0.05), Math::floorFloat($this->z));
+        return $id === Block::WATER || $id === Block::STILL_WATER;
+    }
+
+    /** true if nothing above the head blocks the sun (glass lets it through) */
+    private function seesSky() : bool{
+        $x = Math::floorFloat($this->x);
+        $z = Math::floorFloat($this->z);
+        $clear = [Block::GLASS, Block::GLASS_PANE, 95, 160]; // 95, 160: stained glass
+        for($y = Math::floorFloat($this->y + $this->height); $y < 128; $y++){
+            $id = $this->level->getBlockIdAt($x, $y, $z);
+            if($id === Block::AIR || in_array($id, $clear)){
+                continue;
+            }
+            $block = $this->level->getBlock(new Vector3($x, $y, $z));
+            if($block->isSolid() || in_array($id, [Block::LEAVES, 161, Block::WATER, Block::STILL_WATER])){
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** undead mobs call this every tick */
+    protected function burnInSunlight($tickDiff){
+        if($this->inWater()){
+            if($this->isOnFire()){
+                $this->extinguish();
+            }
+            return;
+        }
+        $this->sunCheck -= $tickDiff;
+        if($this->sunCheck > 0){
+            return;
+        }
+        $this->sunCheck = 10;
+        // 8 seconds of fire, topped up for as long as it stays in the sun
+        if($this->isSunUp() && $this->seesSky() && $this->fireTicks <= 40){
+            $this->setOnFire(8);
         }
     }
 
