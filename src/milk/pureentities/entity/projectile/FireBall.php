@@ -29,6 +29,7 @@ use pocketmine\Player;
 use pocketmine\entity\Projectile;
 use pocketmine\entity\Entity;
 use pocketmine\level\Explosion;
+use pocketmine\math\Vector3;
 use pocketmine\event\entity\ExplosionPrimeEvent;
 
 class FireBall extends Projectile{
@@ -57,6 +58,29 @@ class FireBall extends Projectile{
 
     public function setExplode(bool $bool){
         $this->canExplode = $bool;
+    }
+
+    public function isOwnedBy(Entity $entity) : bool{
+        return $this->shootingEntity === $entity;
+    }
+
+    /** send this fireball back where the player is looking */
+    public function deflect(Player $player){
+        $dir = $player->getDirectionVector();
+        $length = sqrt($dir->x * $dir->x + $dir->y * $dir->y + $dir->z * $dir->z) ?: 1;
+        $speed = 1.0;
+
+        // the player is now the shooter, so it can hit the ghast
+        $this->shootingEntity = $player;
+        $this->ticksLived = 0;
+        $this->age = 0;
+        $this->damage = 40; // one returned fireball kills a ghast
+
+        $this->setMotion(new Vector3($dir->x / $length * $speed, $dir->y / $length * $speed, $dir->z / $length * $speed));
+
+        // respawn it so every client sees the new direction
+        $this->despawnFromAll();
+        $this->spawnToAll();
     }
 
     public function onUpdate($currentTick){

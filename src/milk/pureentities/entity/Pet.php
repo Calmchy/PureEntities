@@ -53,6 +53,12 @@ trait Pet{
         $this->moveTime = 0;
         $this->motionX = $this->motionZ = 0;
         $this->updatePetFlags();
+
+        // spawn it again so the client redraws the pose
+        if(!$this->closed){
+            $this->despawnFromAll();
+            $this->spawnToAll();
+        }
     }
 
     protected function initPet(){
@@ -74,7 +80,7 @@ trait Pet{
      * The client probably needs it to show Sit/Stand. It was once suspected of crashing 0.14 clients:
      * if yours crashes near a pet, set this to false. Tapping the pet still toggles sitting.
      */
-    private static $SEND_OWNER_NAME = false;
+    private static $SEND_OWNER_NAME = false; // set to false it well crash the client
 
     /** metadata 16 is a bit field: 1 sitting, 2 angry, 4 tamed */
     protected function updatePetFlags(){
@@ -86,10 +92,10 @@ trait Pet{
             $online = $this->server->getPlayerExact($this->ownerName);
             $this->setDataProperty(17, self::DATA_TYPE_STRING, $online !== null ? $online->getName() : $owner->getName());
         }
+        // no floating label over pets; this also clears the one saved on pets tamed before
         if($this->isTamed()){
-            // visible marker: whose pet this is and what it is doing
-            $this->setNameTag($this->ownerName . "'s " . $this->getName() . ($this->sitting ? " [sitting]" : " [following]"));
-            $this->setNameTagVisible(true);
+            $this->setNameTag("");
+            $this->setNameTagVisible(false);
         }
     }
 

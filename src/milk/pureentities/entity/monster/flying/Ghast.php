@@ -21,7 +21,7 @@ class Ghast extends FlyingMonster implements ProjectileSource{
     const RANGE = 64;       // blocks
     const COOLDOWN = 40;    // ticks to wait after a shot (20 = 1 second)
     const CHARGE = 20;      // ticks the mouth is open before firing
-    const SPEED = 1.0;      // fireball speed, blocks per tick
+    const SPEED = 0.7;      // fireball speed, blocks per tick
     const CHARGE_DATA = 16; // metadata id of the charging face
 
     public $width = 4;

@@ -2,6 +2,7 @@
 
 namespace milk\pureentities;
 
+use pocketmine\event\player\PlayerAnimationEvent;
 use milk\pureentities\entity\animal\walking\Chicken;
 use milk\pureentities\entity\animal\walking\Cow;
 use milk\pureentities\entity\animal\walking\Mooshroom;
@@ -166,6 +167,43 @@ class PureEntities extends PluginBase implements Listener{
     /** @var int[] server tick of each player's last mob interaction */
     private $lastInteract = [];
 
+    /** arm swing: also counts as a hit, even if the game did not target the fireball */
+    public function PlayerAnimationEvent(PlayerAnimationEvent $ev){
+        $this->deflectFireBall($ev->getPlayer());
+    }
+
+    private function deflectFireBall($player, $target = null) : bool{
+        if(!$player->spawned || !$player->isAlive() || $player->isSpectator()){
+            return false;
+        }
+        // exact class: blaze fireballs (SmallFireBall) are not returned
+        if($target === null || get_class($target) !== FireBall::class){
+            $target = null;
+            $look = $player->getDirectionVector();
+            foreach($player->getLevel()->getEntities() as $entity){
+                if(get_class($entity) !== FireBall::class){
+                    continue;
+                }
+                $dx = $entity->x - $player->x;
+                $dy = $entity->y - ($player->y + $player->getEyeHeight());
+                $dz = $entity->z - $player->z;
+                $distance = sqrt($dx * $dx + $dy * $dy + $dz * $dz);
+                // how far along the line of sight, and how far off it
+                $along = $dx * $look->x + $dy * $look->y + $dz * $look->z;
+                $off = sqrt(max(0, $distance * $distance - $along * $along));
+                if($distance <= 3 || ($distance <= 8 && $along > 0 && $off <= 2)){
+                    $target = $entity;
+                    break;
+                }
+            }
+        }
+        if($target === null || $target->closed || $target->isOwnedBy($player) || $player->distanceSquared($target) > 100){
+            return false;
+        }
+        $target->deflect($player);
+        return true;
+    }
+
     /**
      * right-click on a mob: feed, tame, sit, shear, milk.
      * Accepts the button packet (InteractPacket) and, as a fallback, "use item in air" while looking at a mob.
@@ -173,6 +211,19 @@ class PureEntities extends PluginBase implements Listener{
      */
     public function DataPacketReceiveEvent(DataPacketReceiveEvent $ev){
         $packet = $ev->getPacket();
+
+        // hitting or tapping at a ghast fireball sends it back
+        $attack = isset($packet->target) && isset($packet->action) && $packet->action === 2;
+        $swing = isset($packet->face) && ($packet->face === 255 || $packet->face === -1);
+        if(!$ev->isCancelled() && ($attack || $swing)){
+            $player = $ev->getPlayer();
+            $target = $attack ? $player->getLevel()->getEntity($packet->target) : null;
+            if($this->deflectFireBall($player, $target)){
+                $ev->setCancelled();
+                return;
+            }
+        }
+
         $isButton = isset($packet->target) && isset($packet->action);
         $isUse = isset($packet->face) && ($packet->face === 255 || $packet->face === -1);
         if($ev->isCancelled() || (!$isButton && !$isUse)){

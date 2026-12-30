@@ -3,12 +3,14 @@
 namespace milk\pureentities\entity\monster\walking;
 
 use milk\pureentities\entity\Breedable;
+use milk\pureentities\entity\animal\walking\Sheep;
 use milk\pureentities\entity\Pet;
 use milk\pureentities\entity\monster\WalkingMonster;
 use pocketmine\entity\Creature;
 use pocketmine\entity\Entity;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
+use pocketmine\event\entity\EntityRegainHealthEvent;
 use pocketmine\item\Item;
 use pocketmine\nbt\tag\IntTag;
 use pocketmine\Player;
@@ -24,6 +26,10 @@ class Wolf extends WalkingMonster{
     private $enemy = null;
     /** mate, food, parent or owner being walked towards */
     private $goal = null;
+    /** red eyes: true while attacking something */
+    private $fighting = false;
+    /** ticks until a wild wolf is hungry again */
+    private $huntDelay = 0;
 
     public $width = 0.72;
     public $height = 0.9;
@@ -71,15 +77,50 @@ class Wolf extends WalkingMonster{
     }
 
     protected function isAngryPet() : bool{
-        return $this->isAngry();
+        return !$this->isTamed() && ($this->fighting || $this->isAngry());
     }
 
     public function setAngry(int $val){
+        $changed = ($val > 0) !== $this->isAngry();
         $this->angry = $val;
         $this->updatePetFlags();
+        if($changed){
+            $this->redraw();
+        }
+    }
+
+    /** spawn it again so the client shows the new face */
+    private function redraw(){
+        if(!$this->closed){
+            $this->despawnFromAll();
+            $this->spawnToAll();
+        }
+    }
+
+    /** a packmate was hurt: go after whoever did it */
+    public function joinPack(Creature $enemy){
+        if($this->isTamed() || $this->isBaby() || !$this->isAlive() || $enemy === $this){
+            return;
+        }
+        if($enemy instanceof Player && !$enemy->isSurvival()){
+            return;
+        }
+        $this->enemy = $enemy;
+        $this->moveTime = 0;
+        $this->setAngry(1000);
+    }
+
+    /** the fight is over */
+    private function calmDown(){
+        $this->enemy = null;
+        $this->goal = $this->baseTarget = null;
+        $this->moveTime = 0;
+        $this->setAngry(0);
     }
 
     protected function onTamed(){
+        $this->enemy = null;
+        $this->fighting = false;
         $this->angry = 0;
         $this->applyStats();
         $this->setHealth(20);
@@ -142,8 +183,18 @@ class Wolf extends WalkingMonster{
             if($this->isSitting()){
                 $this->setSitting(false);
             }
-        }else{
-            $this->setAngry(1000);
+            return;
+        }
+
+        $attacker = $source->getDamager();
+        if(!($attacker instanceof Creature)){
+            return;
+        }
+        // this wolf and every wild wolf within 16 blocks
+        foreach($this->level->getEntities() as $entity){
+            if($entity instanceof Wolf && $this->distanceSquared($entity) <= 256){
+                $entity->joinPack($attacker);
+            }
         }
     }
 
@@ -158,15 +209,22 @@ class Wolf extends WalkingMonster{
         if($this->isTamed()){
             return $creature === $this->enemy && $creature->isAlive() && !$creature->closed && $distance <= 1024;
         }
-        return $this->isAngry() && parent::targetOption($creature, $distance);
+        if($this->isBaby() || !$creature->isAlive() || $creature->closed){
+            return false;
+        }
+        if($creature === $this->enemy){
+            return $distance <= 1024 && (!($creature instanceof Player) || $creature->isSurvival());
+        }
+        // wild wolves hunt sheep when hungry
+        return $creature instanceof Sheep && $this->enemy === null && $this->huntDelay <= 0 && $distance <= 100;
     }
 
     protected function isPrey(Creature $creature) : bool{
-        return $creature instanceof Skeleton || $creature === $this->enemy;
+        return $creature instanceof Skeleton || $creature === $this->enemy || ($creature instanceof Sheep && !$this->isTamed());
     }
 
     protected function getStopDistance(){
-        if($this->goal !== null && $this->baseTarget === $this->goal){
+        if($this->goal !== null && $this->goal !== $this->enemy && $this->baseTarget === $this->goal){
             return $this->goal instanceof Player ? 6 : 0.7;
         }
         return 0.7;
@@ -191,8 +249,13 @@ class Wolf extends WalkingMonster{
             }
             return $this->findParent();
         }
-        if($this->isAngry()){
-            return null;
+        if($this->enemy !== null){
+            if($this->enemy->getLevel() === $this->level && $this->targetOption($this->enemy, $this->distanceSquared($this->enemy))){
+                return $this->enemy;
+            }
+            $this->calmDown(); // it died, got away or changed game mode
+        }elseif($this->isAngry()){
+            $this->setAngry(0); // nobody left to be angry at, e.g. after a restart
         }
         // a wild wolf watches whoever holds a bone
         foreach($this->level->getPlayers() as $player){
@@ -225,7 +288,15 @@ class Wolf extends WalkingMonster{
             $this->sitMove($tickDiff);
             return null;
         }
-        return parent::updateMove($tickDiff);
+        $target = parent::updateMove($tickDiff);
+
+        $fighting = !$this->isTamed() && $target instanceof Creature && $this->targetOption($target, $this->distanceSquared($target));
+        if($fighting !== $this->fighting){
+            $this->fighting = $fighting;
+            $this->updatePetFlags();
+            $this->redraw();
+        }
+        return $target;
     }
 
     protected function despawnsInPeaceful() : bool{
@@ -235,6 +306,9 @@ class Wolf extends WalkingMonster{
     public function entityBaseTick($tickDiff = 1, $EnchantL = 0){
         $hasUpdate = parent::entityBaseTick($tickDiff, $EnchantL);
         $this->breedTick($tickDiff);
+        if($this->huntDelay > 0){
+            $this->huntDelay -= $tickDiff;
+        }
         return $hasUpdate;
     }
 
@@ -247,6 +321,12 @@ class Wolf extends WalkingMonster{
             $ev = new EntityDamageByEntityEvent($this, $player, EntityDamageEvent::CAUSE_ENTITY_ATTACK, $this->getDamage());
             $this->playAttackAnimation();
             $player->attack($ev->getFinalDamage(), $ev);
+
+            // eat the sheep: heal, then leave the flock alone for a minute
+            if($player instanceof Sheep && !$player->isAlive()){
+                $this->huntDelay = 1200;
+                $this->heal(4, new EntityRegainHealthEvent($this, 4, EntityRegainHealthEvent::CAUSE_EATING));
+            }
         }
     }
 
