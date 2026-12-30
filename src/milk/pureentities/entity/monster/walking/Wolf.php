@@ -12,6 +12,9 @@ use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\event\entity\EntityRegainHealthEvent;
 use pocketmine\item\Item;
+use pocketmine\level\particle\SplashParticle;
+use pocketmine\level\particle\WaterDripParticle;
+use pocketmine\network\protocol\EntityEventPacket;
 use pocketmine\nbt\tag\IntTag;
 use pocketmine\Player;
 
@@ -30,6 +33,17 @@ class Wolf extends WalkingMonster{
     private $fighting = false;
     /** ticks until a wild wolf is hungry again */
     private $huntDelay = 0;
+
+    /** ticks out of the water before a wet wolf starts shaking */
+    const SHAKE_DELAY = 20;
+    /** ticks the shake lasts */
+    const SHAKE_LENGTH = 40;
+
+    private $wet = false;
+    private $dryDelay = 0;
+    private $shakeTime = 0;
+    private $rainCheck = 0;
+    private $inRain = false;
 
     public $width = 0.72;
     public $height = 0.9;
@@ -81,20 +95,66 @@ class Wolf extends WalkingMonster{
     }
 
     public function setAngry(int $val){
-        $changed = ($val > 0) !== $this->isAngry();
         $this->angry = $val;
         $this->updatePetFlags();
-        if($changed){
-            $this->redraw();
+    }
+
+    public function isShaking() : bool{
+        return $this->shakeTime > 0;
+    }
+
+    /** soak in water or rain, then shake dry once out of it */
+    private function wetTick($tickDiff){
+        $this->rainCheck -= $tickDiff;
+        if($this->rainCheck <= 0){
+            $this->rainCheck = 10;
+            $this->inRain = $this->isRainedOn();
+        }
+
+        if($this->inWater() || $this->inRain){
+            $this->wet = true;
+            $this->shakeTime = 0;
+            $this->dryDelay = self::SHAKE_DELAY;
+            if(mt_rand(1, 4) === 1){
+                $this->level->addParticle(new WaterDripParticle($this->add(
+                    mt_rand(-3, 3) / 10, $this->height, mt_rand(-3, 3) / 10
+                )));
+            }
+            return;
+        }
+
+        if($this->shakeTime > 0){
+            $this->shakeTime -= $tickDiff;
+            for($i = 0; $i < 6; $i++){
+                $this->level->addParticle(new SplashParticle($this->add(
+                    mt_rand(-6, 6) / 10, $this->height * mt_rand(5, 12) / 10, mt_rand(-6, 6) / 10
+                )));
+            }
+            return;
+        }
+
+        // wait until it stands on the ground and is not busy fighting
+        if($this->wet && $this->onGround && !$this->fighting){
+            $this->dryDelay -= $tickDiff;
+            if($this->dryDelay <= 0){
+                $this->startShake();
+            }
         }
     }
 
-    /** spawn it again so the client shows the new face */
-    private function redraw(){
-        if(!$this->closed){
-            $this->despawnFromAll();
-            $this->spawnToAll();
+    /** the client plays the shake animation itself */
+    public function startShake(){
+        $this->wet = false;
+        $this->shakeTime = self::SHAKE_LENGTH;
+        $this->sendEntityEvent(EntityEventPacket::SHAKE_WET);
+    }
+
+    private function isRainedOn() : bool{
+        if(!method_exists($this->level, "getWeather")){
+            return false;
         }
+        $weather = $this->level->getWeather();
+        return ($weather->isRainy() || $weather->isRainyThunder()) && $this->seesSky();
     }
 
     /** a packmate was hurt: go after whoever did it */
@@ -288,13 +348,17 @@ class Wolf extends WalkingMonster{
             $this->sitMove($tickDiff);
             return null;
         }
+        // stand still while shaking, unless hit or back in the water
+        if($this->isShaking() && !$this->isKnockback() && !$this->inWater()){
+            $this->sitMove($tickDiff);
+            return null;
+        }
         $target = parent::updateMove($tickDiff);
 
         $fighting = !$this->isTamed() && $target instanceof Creature && $this->targetOption($target, $this->distanceSquared($target));
         if($fighting !== $this->fighting){
             $this->fighting = $fighting;
             $this->updatePetFlags();
-            $this->redraw();
         }
         return $target;
     }
@@ -306,6 +370,7 @@ class Wolf extends WalkingMonster{
     public function entityBaseTick($tickDiff = 1, $EnchantL = 0){
         $hasUpdate = parent::entityBaseTick($tickDiff, $EnchantL);
         $this->breedTick($tickDiff);
+        $this->wetTick($tickDiff);
         if($this->huntDelay > 0){
             $this->huntDelay -= $tickDiff;
         }

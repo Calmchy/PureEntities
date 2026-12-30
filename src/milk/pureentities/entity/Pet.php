@@ -53,9 +53,11 @@ trait Pet{
         $this->moveTime = 0;
         $this->motionX = $this->motionZ = 0;
         $this->updatePetFlags();
+    }
 
-        // spawn it again so the client redraws the pose
-        if(!$this->closed){
+    /** spawn it again so the client redraws the pose or face */
+    private function respawnForViewers(){
+        if(!$this->closed && count($this->getViewers()) > 0){
             $this->despawnFromAll();
             $this->spawnToAll();
         }
@@ -85,7 +87,7 @@ trait Pet{
     /** metadata 16 is a bit field: 1 sitting, 2 angry, 4 tamed */
     protected function updatePetFlags(){
         $flags = ($this->sitting ? 1 : 0) | ($this->isAngryPet() ? 2 : 0) | ($this->isTamed() ? 4 : 0);
-        $this->setDataProperty(16, self::DATA_TYPE_BYTE, $flags);
+        $changed = $this->setDataProperty(16, self::DATA_TYPE_BYTE, $flags);
         if(self::$SEND_OWNER_NAME && $this->isTamed()){
             // the name must match the player's own spelling, and ours is stored in lower case
             $owner = $this->server->getOfflinePlayer($this->ownerName);
@@ -96,6 +98,10 @@ trait Pet{
         if($this->isTamed()){
             $this->setNameTag("");
             $this->setNameTagVisible(false);
+        }
+        // only once per real change, after all the data above is in place
+        if($changed){
+            $this->respawnForViewers();
         }
     }
 
