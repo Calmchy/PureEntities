@@ -156,22 +156,85 @@ class PureEntities extends PluginBase implements Listener{
         return Entity::createEntity($type, $chunk, $nbt, ...$args);
     }
 
-    /** right-click on a mob: feed, tame, sit, shear, milk */
+    /** set to false to stop logging interactions to the console */
+    const DEBUG = true;
+
+    /** @var int[] server tick of each player's last mob interaction */
+    private $lastInteract = [];
+
+    /**
+     * right-click on a mob: feed, tame, sit, shear, milk.
+     * Accepts the button packet (InteractPacket) and, as a fallback, "use item in air" while looking at a mob.
+     * Packets are matched by their fields, so a different packet class name on the server does not matter.
+     */
     public function DataPacketReceiveEvent(DataPacketReceiveEvent $ev){
         $packet = $ev->getPacket();
-        if($ev->isCancelled() || !($packet instanceof InteractPacket) || $packet->action !== InteractPacket::ACTION_RIGHT_CLICK){
+        $isButton = isset($packet->target) && isset($packet->action);
+        $isUse = isset($packet->face) && ($packet->face === 255 || $packet->face === -1);
+        if($ev->isCancelled() || (!$isButton && !$isUse)){
             return;
         }
         $player = $ev->getPlayer();
         if(!$player->spawned || !$player->isAlive() || $player->isSpectator()){
             return;
         }
-        $entity = $player->getLevel()->getEntity($packet->target);
-        if(!($entity instanceof BaseEntity) || $entity->closed || !$entity->isAlive() || $player->distanceSquared($entity) > 64){
+        $item = $player->getInventory()->getItemInHand();
+        $this->debug(get_class($packet) . ($isButton ? " action=" . $packet->action . " target=" . $packet->target : " use-in-air") . " item=" . $item->getId() . ":" . $item->getDamage());
+
+        // action 2 is an attack, 3 is leaving a vehicle
+        if($isButton && $packet->action === 3){
             return;
         }
-        if($entity->onInteract($player, $player->getInventory()->getItemInHand())){
+        if($isButton && $packet->action === 2){
+            // an owner's hit on their own pet counts as a tap (sit / follow), so the pet takes no damage
+            $pet = $player->getLevel()->getEntity($packet->target);
+            if(!($pet instanceof BaseEntity) || !method_exists($pet, "isTamed") || !$pet->isTamed() || !$pet->isOwner($player)){
+                return;
+            }
             $ev->setCancelled();
+        }
+        $name = $player->getName();
+        $tick = $this->getServer()->getTick();
+        if(isset($this->lastInteract[$name]) && $tick - $this->lastInteract[$name] < 8){
+            // the same tap again: stop it from drinking the new milk or using the item twice
+            $ev->setCancelled();
+            return;
+        }
+        $entity = $isButton ? $player->getLevel()->getEntity($packet->target) : $this->getLookedAtMob($player);
+        if(!($entity instanceof BaseEntity) || $entity->closed || !$entity->isAlive() || $player->distanceSquared($entity) > 64){
+            $this->debug("no mob found for this tap");
+            return;
+        }
+        $used = $entity->onInteract($player, $item);
+        $this->debug($entity->getName() . ($used ? " used the item" : " ignored the item"));
+        if($used){
+            $this->lastInteract[$name] = $tick;
+            $ev->setCancelled();
+            $this->getServer()->getScheduler()->scheduleDelayedTask(new \milk\pureentities\task\InventorySyncTask($this, $player), 2);
+        }
+    }
+
+    private function getLookedAtMob(Player $player){
+        $start = new Vector3($player->x, $player->y + $player->getEyeHeight(), $player->z);
+        $end = $start->add($player->getDirectionVector()->multiply(5));
+        $best = null;
+        $near = PHP_INT_MAX;
+        foreach($player->getLevel()->getEntities() as $entity){
+            if(!($entity instanceof BaseEntity) || $entity->closed || !$entity->isAlive()){
+                continue;
+            }
+            $hit = $entity->getBoundingBox()->grow(0.3, 0.3, 0.3)->calculateIntercept($start, $end);
+            if($hit !== null && $start->distanceSquared($entity) < $near){
+                $near = $start->distanceSquared($entity);
+                $best = $entity;
+            }
+        }
+        return $best;
+    }
+
+    private function debug(string $message){
+        if(self::DEBUG){
+            $this->getServer()->getLogger()->info("[PureEntities:debug] " . $message);
         }
     }
 

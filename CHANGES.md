@@ -54,3 +54,18 @@ Right-click (tap the button on) a mob to use the held item.
 - Ocelots: flee players, can be tempted with raw fish, hunt chickens, take no fall damage; tame into cats. Creepers run from them.
 - Witches drink healing, fire resistance, water breathing and swiftness potions, and resist magic damage.
 - Fixed: a witch's slowness potion hitting a golem could crash the server.
+
+## 1.6
+
+- Mob interactions accept the button tap and "use in air" on the mob being looked at.
+- Inventory is resent after an interaction; repeat taps are ignored.
+- Interaction logging (PureEntities::DEBUG).
+
+## 1.7
+
+- Tamed wolves and cats no longer send the owner name to the client (suspected client crash).
+
+## 1.8
+
+- Owners toggle sit/follow by tapping or hitting their pet; no damage is done.
+- Tamed pets show a name label with their state.

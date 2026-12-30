@@ -66,12 +66,14 @@ trait Pet{
         $this->namedtag->Sitting = new ByteTag("Sitting", $this->sitting ? 1 : 0);
     }
 
-    /** metadata 16: 1 sitting, 2 angry, 4 tamed */
+    /** metadata 16: 1 sitting, 2 angry, 4 tamed. The owner name stays on the server: sending it as metadata 17 is suspected of crashing 0.14 clients */
     protected function updatePetFlags(){
         $flags = ($this->sitting ? 1 : 0) | ($this->isAngryPet() ? 2 : 0) | ($this->isTamed() ? 4 : 0);
         $this->setDataProperty(16, self::DATA_TYPE_BYTE, $flags);
         if($this->isTamed()){
-            $this->setDataProperty(17, self::DATA_TYPE_STRING, $this->ownerName);
+            // visible marker: whose pet this is and what it is doing
+            $this->setNameTag($this->ownerName . "'s " . $this->getName() . ($this->sitting ? " [sitting]" : " [following]"));
+            $this->setNameTagVisible(true);
         }
     }
 
