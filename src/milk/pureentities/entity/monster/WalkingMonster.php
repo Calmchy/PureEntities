@@ -148,7 +148,7 @@ abstract class WalkingMonster extends WalkingEntity implements Monster{
                 $this->move(mt_rand(-20, 20), mt_rand(-20, 20), mt_rand(-20, 20));
             }
         }else{
-            if(!$this->hasEffect(Effect::WATER_BREATHING) && $this->isInsideOfWater()){
+            if(!($this instanceof \milk\pureentities\entity\monster\walking\IronGolem) && !$this->hasEffect(Effect::WATER_BREATHING) && $this->isInsideOfWater()){
                 $hasUpdate = true;
                 $airTicks = $this->getDataProperty(self::DATA_AIR) - $tickDiff;
                 if($airTicks <= -20){

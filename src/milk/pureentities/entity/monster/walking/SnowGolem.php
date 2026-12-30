@@ -9,6 +9,9 @@ use pocketmine\entity\ProjectileSource;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\ProjectileLaunchEvent;
 use pocketmine\item\Item;
+use pocketmine\block\Block;
+use pocketmine\event\entity\EntityDamageEvent;
+use pocketmine\math\Math;
 use pocketmine\level\sound\LaunchSound;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\DoubleTag;
@@ -23,6 +26,54 @@ class SnowGolem extends WalkingMonster implements ProjectileSource{
     public $width = 0.6;
     public $height = 1.8;
 
+    private $meltTime = 0;
+
+    public function entityBaseTick($tickDiff = 1, $EnchantL = 0){
+        $hasUpdate = parent::entityBaseTick($tickDiff, $EnchantL);
+
+        $this->meltTime += $tickDiff;
+        if($this->meltTime >= 10 && $this->isAlive()){
+            $this->meltTime = 0;
+            $cause = $this->getMeltCause();
+            if($cause !== null){
+                $this->attack(1, new EntityDamageEvent($this, $cause, 1));
+                $hasUpdate = true;
+            }
+        }
+        return $hasUpdate;
+    }
+
+    /** @return int|null damage cause while in water, rain or a hot biome */
+    private function getMeltCause(){
+        $x = Math::floorFloat($this->x);
+        $y = Math::floorFloat($this->y + 0.05);
+        $z = Math::floorFloat($this->z);
+
+        $block = $this->level->getBlockIdAt($x, $y, $z);
+        if($block === Block::WATER || $block === Block::STILL_WATER){
+            return EntityDamageEvent::CAUSE_DROWNING;
+        }
+
+        // desert, hell, savanna and mesa biomes
+        if(in_array($this->level->getBiomeId($x, $z), [2, 8, 17, 35, 36, 37, 38, 39])){
+            return EntityDamageEvent::CAUSE_FIRE_TICK;
+        }
+
+        // rain, only if the server has weather and nothing is overhead
+        if(method_exists($this->level, "getWeather")){
+            $weather = $this->level->getWeather();
+            if($weather->isRainy() || $weather->isRainyThunder()){
+                for($above = $y + 2; $above < 128; $above++){
+                    if($this->level->getBlockIdAt($x, $above, $z) !== Block::AIR){
+                        return null;
+                    }
+                }
+                return EntityDamageEvent::CAUSE_DROWNING;
+            }
+        }
+        return null;
+    }
+
     public function initEntity(){
         parent::initEntity();
 
@@ -33,13 +84,17 @@ class SnowGolem extends WalkingMonster implements ProjectileSource{
         return 36;
     }
 
+    protected function canSwim() : bool{
+        return false;
+    }
+
     public function getName(){
         return "SnowGolem";
     }
 
     public function targetOption(Creature $creature, float $distance) : bool{
         // golems only fight hostile mobs, never players, villagers or animals
-        return $creature instanceof \milk\pureentities\entity\monster\Monster && !$creature->isFriendly() && $creature->isAlive() && $distance <= 100;
+        return $creature instanceof \milk\pureentities\entity\monster\Monster && !($creature instanceof Wolf) && !$creature->isFriendly() && $creature->isAlive() && $distance <= 100;
     }
 
     public function attackEntity(Entity $player){

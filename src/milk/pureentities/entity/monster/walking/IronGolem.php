@@ -30,12 +30,16 @@ class IronGolem extends WalkingMonster{
         $this->setMinDamage([0, 7, 7, 7]);
     }
 
+    protected function canSwim() : bool{
+        return false;
+    }
+
     public function getName(){
         return "IronGolem";
     }
 
     public function attackEntity(Entity $player){
-        if($this->attackDelay > 10 && $this->distanceSquared($player) < 4){
+        if($this->attackDelay > 10 && $this->inReach($player, 0.6)){
             $this->attackDelay = 0;
 
             $ev = new EntityDamageByEntityEvent($this, $player, EntityDamageEvent::CAUSE_ENTITY_ATTACK, $this->getDamage());
@@ -47,7 +51,7 @@ class IronGolem extends WalkingMonster{
 
     public function targetOption(Creature $creature, float $distance) : bool{
         // golems only fight hostile mobs, never players, villagers or animals
-        return $creature instanceof \milk\pureentities\entity\monster\Monster && !$creature->isFriendly() && $creature->isAlive() && $distance <= 100;
+        return $creature instanceof \milk\pureentities\entity\monster\Monster && !($creature instanceof Wolf) && !$creature->isFriendly() && $creature->isAlive() && $distance <= 100;
     }
 
     public function getDrops(){

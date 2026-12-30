@@ -4,6 +4,11 @@ namespace milk\pureentities\entity;
 
 use milk\pureentities\entity\monster\flying\Blaze;
 use milk\pureentities\entity\monster\Monster;
+use milk\pureentities\entity\animal\walking\Villager;
+use milk\pureentities\entity\monster\walking\IronGolem;
+use milk\pureentities\entity\monster\walking\SnowGolem;
+use milk\pureentities\entity\monster\walking\Zombie;
+use milk\pureentities\entity\monster\walking\ZombieVillager;
 use pocketmine\entity\Creature;
 use pocketmine\entity\Entity;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
@@ -227,8 +232,31 @@ abstract class BaseEntity extends Creature{
         return true;
     }
 
+    /** hostile mobs go after players and golems; only zombies also go after villagers */
+    public function canCollideWith(Entity $entity) : bool{
+        return !($entity instanceof BaseEntity) && parent::canCollideWith($entity);
+    }
+
+    /** true if the target's body is within $reach blocks of this mob's body */
+    public function inReach(Entity $target, float $reach) : bool{
+        $range = ($this->width + $target->width) / 2 + $reach;
+        return ($this->x - $target->x) ** 2 + ($this->z - $target->z) ** 2 <= $range ** 2
+            && $target->y <= $this->y + $this->height + $reach
+            && $this->y <= $target->y + $target->height + $reach;
+    }
+
     public function targetOption(Creature $creature, float $distance) : bool{
-        return $this instanceof Monster && (!($creature instanceof Player) || ($creature->isSurvival() && $creature->spawned)) && $creature->isAlive() && !$creature->closed && $distance <= 81;
+        if(!($this instanceof Monster) || !$creature->isAlive() || $creature->closed || $distance > 81){
+            return false;
+        }
+        if($creature instanceof Player){
+            return $creature->isSurvival() && $creature->spawned;
+        }
+        return $creature instanceof IronGolem || $creature instanceof SnowGolem || $this->huntsVillager($creature);
+    }
+
+    protected function huntsVillager(Creature $creature) : bool{
+        return $creature instanceof Villager && ($this instanceof Zombie || $this instanceof ZombieVillager);
     }
 
 }

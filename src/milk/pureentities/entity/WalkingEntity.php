@@ -16,6 +16,9 @@ abstract class WalkingEntity extends BaseEntity{
 
     protected $jumping = false;
 
+    /** @var Vector3|null */
+    private $shore = null;
+
     /** squared distance at which the mob stops walking towards its target */
     protected function getStopDistance(){
         return 0.7;
@@ -30,11 +33,11 @@ abstract class WalkingEntity extends BaseEntity{
         if(!$target instanceof Creature or !$this->targetOption($target, $this->distanceSquared($target))){
             $near = PHP_INT_MAX;
             foreach ($this->getLevel()->getEntities() as $creature){
-                if($creature === $this || !($creature instanceof Creature) || $creature instanceof Animal){
+                if($creature === $this || !($creature instanceof Creature) || ($creature instanceof Animal && !$this->huntsVillager($creature))){
                     continue;
                 }
 
-                if($creature instanceof BaseEntity && $creature->isFriendly() == $this->isFriendly()){
+                if($creature instanceof BaseEntity && $creature->isFriendly() == $this->isFriendly() && !$this->huntsVillager($creature)){
                     continue;
                 }
 
@@ -61,12 +64,80 @@ abstract class WalkingEntity extends BaseEntity{
             return;
         }
 
+        // swimming with nothing to chase: head for the closest bank
+        if($this->isWaterAt($this->y + 0.05) && ($this->moveTime <= 0 || $this->baseTarget === null || $this->baseTarget !== $this->shore)){
+            $this->shore = $this->findShore();
+            if($this->shore !== null){
+                $this->baseTarget = $this->shore;
+                $this->moveTime = 200;
+                return;
+            }
+        }
+
         if($this->moveTime <= 0 or !($this->baseTarget instanceof Vector3)){
             $x = mt_rand(20, 100);
             $z = mt_rand(20, 100);
             $this->moveTime = mt_rand(300, 1200);
             $this->baseTarget = $this->add(mt_rand(0, 1) ? $x : -$x, 0, mt_rand(0, 1) ? $z : -$z);
         }
+    }
+
+    protected function canSwim() : bool{
+        return true;
+    }
+
+    private function isWaterAt($y) : bool{
+        return $this->level->getBlock(new Vector3(Math::floorFloat($this->x), Math::floorFloat($y), Math::floorFloat($this->z))) instanceof Liquid;
+    }
+
+    /** true if a mob can climb onto the block at this position */
+    private function isLedge($x, $y, $z) : bool{
+        return $this->level->getBlock(new Vector3($x, $y, $z))->isSolid()
+            && !$this->level->getBlock(new Vector3($x, $y + 1, $z))->isSolid()
+            && !$this->level->getBlock(new Vector3($x, $y + 2, $z))->isSolid();
+    }
+
+    private function findShore(){
+        $x = Math::floorFloat($this->x);
+        $y = Math::floorFloat($this->y + 0.05);
+        $z = Math::floorFloat($this->z);
+        $best = null;
+        $near = PHP_INT_MAX;
+        for($i = -8; $i <= 8; $i++){
+            for($k = -8; $k <= 8; $k++){
+                $distance = $i * $i + $k * $k;
+                if($distance >= $near){
+                    continue;
+                }
+                for($h = 0; $h <= 1; $h++){
+                    if($this->isLedge($x + $i, $y + $h, $z + $k) && !($this->level->getBlock(new Vector3($x + $i, $y + $h + 1, $z + $k)) instanceof Liquid)){
+                        $near = $distance;
+                        $best = new Vector3($x + $i + 0.5, $y + $h + 1, $z + $k + 0.5);
+                        break;
+                    }
+                }
+            }
+        }
+        return $best;
+    }
+
+    /** float with the head above water and hop onto a bank in the way */
+    private function swim($dx, $dz) : bool{
+        $length = sqrt($dx * $dx + $dz * $dz);
+        if($length > 0){
+            $ahead = $this->width / 2 + 0.3;
+            $x = Math::floorFloat($this->x + $dx / $length * $ahead);
+            $z = Math::floorFloat($this->z + $dz / $length * $ahead);
+            $y = Math::floorFloat($this->y + 0.05);
+            if($this->isLedge($x, $y, $z) || $this->isLedge($x, $y + 1, $z)){
+                $this->jumping = true;
+                $this->motionY = 0.45;
+                return true;
+            }
+        }
+        $probe = max(0.1, min(0.4, $this->eyeHeight - 0.2));
+        $this->motionY = $this->isWaterAt($this->y + $probe) ? 0.1 : -0.02;
+        return true;
     }
 
     /**
@@ -76,6 +147,11 @@ abstract class WalkingEntity extends BaseEntity{
      * @return bool
      */
     protected function checkJump($dx, $dz){
+        if($this->canSwim() && $this->isWaterAt($this->y + 0.05) && !($this->jumping && $this->motionY > 0)){
+            $this->jumping = false;
+            return $this->swim($dx, $dz);
+        }
+
         if($this->jumping){
             if($this->onGround && $this->motionY <= 0){
                 $this->jumping = false;
@@ -86,13 +162,6 @@ abstract class WalkingEntity extends BaseEntity{
         }
         if(!$this->onGround){
             return false;
-        }
-
-        if($this->motionY == $this->gravity * 2){
-            return $this->level->getBlock(new Vector3(Math::floorFloat($this->x), (int) $this->y, Math::floorFloat($this->z))) instanceof Liquid;
-        }else if($this->level->getBlock(new Vector3(Math::floorFloat($this->x), (int) ($this->y + 0.8), Math::floorFloat($this->z))) instanceof Liquid){
-            $this->motionY = $this->gravity * 2;
-            return true;
         }
 
         if($this->stayTime > 0){

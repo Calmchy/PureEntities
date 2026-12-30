@@ -70,9 +70,9 @@ class Spider extends WalkingMonster{
 
             $diff = abs($x) + abs($z) ?: 1;
             $distance = $this->distance($target = $this->baseTarget);
-            if($distance <= 2){
+            if($this->inReach($target instanceof Entity ? $target : $this, 0.8) || $distance <= 2){
                 if($target instanceof Creature){
-                    if($distance <= $this->width / 2 + 0.05){
+                    if($this->inReach($target, 0.2)){
                         if($this->attackDelay < 10){
                             $this->motionX = $this->getSpeed() * 0.1 * ($x / $diff);
                             $this->motionZ = $this->getSpeed() * 0.1 * ($z / $diff);

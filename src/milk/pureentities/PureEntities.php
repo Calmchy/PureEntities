@@ -23,6 +23,8 @@ use milk\pureentities\entity\monster\walking\Spider;
 use milk\pureentities\entity\monster\walking\Wolf;
 use milk\pureentities\entity\monster\walking\Zombie;
 use milk\pureentities\entity\monster\walking\ZombieVillager;
+use milk\pureentities\entity\monster\walking\Witch;
+use milk\pureentities\entity\animal\walking\Villager;
 use milk\pureentities\entity\projectile\FireBall;
 use milk\pureentities\tile\Spawner;
 use pocketmine\block\Air;
@@ -73,6 +75,8 @@ class PureEntities extends PluginBase implements Listener{
             Wolf::class,
             Zombie::class,
             ZombieVillager::class,
+            Villager::class,
+            Witch::class,
             FireBall::class
         ];
         foreach($classes as $name){
@@ -97,6 +101,10 @@ class PureEntities extends PluginBase implements Listener{
     }
 
     public function onEnable(){
+        // register again so these replace the server's own AI-less Villager and Witch
+        Entity::registerEntity(Villager::class, true);
+        Entity::registerEntity(Witch::class, true);
+
         $this->getServer()->getPluginManager()->registerEvents($this, $this);
         $this->getServer()->getScheduler()->scheduleRepeatingTask(new \milk\pureentities\task\AutoSpawnTask($this), 200);
         $this->getServer()->getLogger()->info(TextFormat::GOLD . "[PureEntities]Plugin has been enabled");

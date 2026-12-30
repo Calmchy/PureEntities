@@ -59,6 +59,9 @@ class Wolf extends WalkingMonster{
     }
 
     public function targetOption(Creature $creature, float $distance) : bool{
+        if($creature instanceof IronGolem || $creature instanceof SnowGolem){
+            return false;
+        }
         return $this->isAngry() && parent::targetOption($creature, $distance);
     }
 

@@ -31,6 +31,11 @@ class Skeleton extends WalkingMonster implements ProjectileSource{
         return "Skeleton";
     }
 
+    // squared: stand 6 blocks away and shoot
+    protected function getStopDistance(){
+        return 36;
+    }
+
     public function attackEntity(Entity $player){
         if($this->attackDelay > 30 && mt_rand(1, 32) < 4 && $this->distanceSquared($player) <= 55){
             $this->attackDelay = 0;
