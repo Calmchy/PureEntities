@@ -13,7 +13,10 @@ use pocketmine\network\protocol\EntityEventPacket;
 use pocketmine\event\entity\EntityRegainHealthEvent;
 use pocketmine\Player;
 
-/** taming, sitting and following the owner; use together with Breedable */
+/**
+ * Taming, sitting and following, shared by wolves and ocelots.
+ * The owner is saved in the mob's NBT, so pets survive restarts.
+ */
 trait Pet{
 
     private $ownerName = "";
@@ -66,10 +69,23 @@ trait Pet{
         $this->namedtag->Sitting = new ByteTag("Sitting", $this->sitting ? 1 : 0);
     }
 
-    /** metadata 16: 1 sitting, 2 angry, 4 tamed. The owner name stays on the server: sending it as metadata 17 is suspected of crashing 0.14 clients */
+    /**
+     * Send the owner's name to the client (metadata 17, string), the same layout Nukkit 0.14.3 uses.
+     * The client probably needs it to show Sit/Stand. It was once suspected of crashing 0.14 clients:
+     * if yours crashes near a pet, set this to false. Tapping the pet still toggles sitting.
+     */
+    private static $SEND_OWNER_NAME = false;
+
+    /** metadata 16 is a bit field: 1 sitting, 2 angry, 4 tamed */
     protected function updatePetFlags(){
         $flags = ($this->sitting ? 1 : 0) | ($this->isAngryPet() ? 2 : 0) | ($this->isTamed() ? 4 : 0);
         $this->setDataProperty(16, self::DATA_TYPE_BYTE, $flags);
+        if(self::$SEND_OWNER_NAME && $this->isTamed()){
+            // the name must match the player's own spelling, and ours is stored in lower case
+            $owner = $this->server->getOfflinePlayer($this->ownerName);
+            $online = $this->server->getPlayerExact($this->ownerName);
+            $this->setDataProperty(17, self::DATA_TYPE_STRING, $online !== null ? $online->getName() : $owner->getName());
+        }
         if($this->isTamed()){
             // visible marker: whose pet this is and what it is doing
             $this->setNameTag($this->ownerName . "'s " . $this->getName() . ($this->sitting ? " [sitting]" : " [following]"));

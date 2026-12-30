@@ -23,6 +23,11 @@ use pocketmine\nbt\tag\ByteTag;
 use pocketmine\network\protocol\AddEntityPacket;
 use pocketmine\Player;
 
+/**
+ * Base class of every mob in this plugin.
+ * The server has no mob AI of its own here: movement and attacks are all run by the plugin.
+ * Packets sent with $player->dataPacket() are translated by the server for 0.14 clients.
+ */
 abstract class BaseEntity extends Creature{
 
     protected $stayTime = 0;

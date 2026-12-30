@@ -57,6 +57,10 @@ use pocketmine\tile\Tile;
 use pocketmine\utils\TextFormat;
 use pocketmine\block\Block;
 
+/**
+ * Plugin entry point: registers the mobs, starts auto spawning and handles
+ * player interactions (tap a mob to feed, tame, shear or milk it).
+ */
 class PureEntities extends PluginBase implements Listener{
 
     public function onLoad(){

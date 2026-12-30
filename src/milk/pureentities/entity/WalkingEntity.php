@@ -13,6 +13,10 @@ use pocketmine\math\Vector3;
 use pocketmine\entity\Creature;
 use pocketmine\entity\Entity;
 
+/**
+ * Ground movement: picks a target, walks to it and jumps 1-block steps.
+ * checkJump() returns true while airborne from a jump, so updateMove() does not cancel it.
+ */
 abstract class WalkingEntity extends BaseEntity{
 
     protected $jumping = false;

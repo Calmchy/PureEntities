@@ -1,6 +1,7 @@
 <?php
 // Build the plugin:  php -d phar.readonly=0 build.php
-$out = __DIR__ . '/PureEntities-1.8.phar';
+preg_match('/^version:\s*(\S+)/m', file_get_contents(__DIR__ . '/plugin.yml'), $m);
+$out = __DIR__ . '/PureEntities-' . $m[1] . '.phar';
 @unlink($out);
 $phar = new Phar($out);
 $phar->buildFromDirectory(__DIR__, '#^' . preg_quote(__DIR__, '#') . '/(plugin\.yml|LICENSE|src/|resources/)#');

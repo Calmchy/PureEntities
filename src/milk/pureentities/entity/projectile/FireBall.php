@@ -2,11 +2,11 @@
 
 /*
  *
- *  ____            _        _   __  __ _                  __  __ ____  
- * |  _ \ ___   ___| | _____| |_|  \/  (_)_ __   ___      |  \/  |  _ \ 
+ *  ____            _        _   __  __ _                  __  __ ____
+ * |  _ \ ___   ___| | _____| |_|  \/  (_)_ __   ___      |  \/  |  _ \
  * | |_) / _ \ / __| |/ / _ \ __| |\/| | | '_ \ / _ \_____| |\/| | |_) |
- * |  __/ (_) | (__|   <  __/ |_| |  | | | | | |  __/_____| |  | |  __/ 
- * |_|   \___/ \___|_|\_\___|\__|_|  |_|_|_| |_|\___|     |_|  |_|_| 
+ * |  __/ (_) | (__|   <  __/ |_| |  | | | | | |  __/_____| |  | |  __/
+ * |_|   \___/ \___|_|\_\___|\__|_|  |_|_|_| |_|\___|     |_|  |_|_|
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Lesser General Public License as published by
@@ -15,7 +15,7 @@
  *
  * @author PocketMine Team
  * @link http://www.pocketmine.net/
- * 
+ *
  *
 */
 
@@ -39,8 +39,8 @@ class FireBall extends Projectile{
 
     protected $damage = 4;
 
-    protected $drag = 0.01;
-    protected $gravity = 0.05;
+    protected $drag = 0;
+    protected $gravity = 0;
 
     protected $isCritical;
     protected $canExplode = false;
@@ -77,9 +77,9 @@ class FireBall extends Projectile{
             $this->isCritical = false;
         }
 
-        if($this->age > 1200 or $this->isCollided){
+        if($this->age > 100 or $this->isCollided){
             if($this->isCollided and $this->canExplode){
-                $this->server->getPluginManager()->callEvent($ev = new ExplosionPrimeEvent($this, 2.8, true));
+                $this->server->getPluginManager()->callEvent($ev = new ExplosionPrimeEvent($this, 1, true));
                 if(!$ev->isCancelled()){
                     $explosion = new Explosion($this, $ev->getForce(), $this->shootingEntity);
                     if($ev->isBlockBreaking()){

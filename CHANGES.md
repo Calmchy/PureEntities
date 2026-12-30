@@ -69,3 +69,9 @@ Right-click (tap the button on) a mob to use the held item.
 
 - Owners toggle sit/follow by tapping or hitting their pet; no damage is done.
 - Tamed pets show a name label with their state.
+
+## 1.9
+
+- Breeding shows heart particles.
+- Tamed pets send the owner name again, for the Sit/Stand button (experimental).
+- Added comments to the main classes.

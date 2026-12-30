@@ -10,6 +10,11 @@ use pocketmine\level\Position;
 use pocketmine\math\Vector3;
 use pocketmine\scheduler\PluginTask;
 
+/**
+ * Natural spawning, run every 10 seconds (200 ticks) near each online player.
+ * Change the limits and mob lists below to tune it. Monsters need night (except in the
+ * world named "nether") and difficulty above peaceful.
+ */
 class AutoSpawnTask extends PluginTask{
 
     const ANIMAL_LIMIT = 10;   // per player area

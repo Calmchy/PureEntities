@@ -8,7 +8,10 @@ use pocketmine\nbt\tag\IntTag;
 use pocketmine\network\protocol\EntityEventPacket;
 use pocketmine\Player;
 
-/** love mode, babies and following food, as in the original game */
+/**
+ * Love mode, babies and following food.
+ * loveTime, breedCooldown and growTime count in ticks (20 ticks = 1 second).
+ */
 trait Breedable{
 
     protected $loveTime = 0;
@@ -77,7 +80,19 @@ trait Breedable{
         $this->namedtag->GrowTime = new IntTag("GrowTime", $this->growTime);
     }
 
-    /** hearts (7) or smoke (6) above the mob */
+    /**
+     * Love hearts, drawn as real particles. Entity event 7 is "tame success":
+     * cows, pigs, sheep and chickens showed nothing for it on a 0.14 client.
+     */
+    protected function showHearts(){
+        for($i = 0; $i < 7; $i++){
+            $this->level->addParticle(new \pocketmine\level\particle\HeartParticle($this->add(
+                mt_rand(-5, 5) / 10, $this->height + mt_rand(0, 4) / 10, mt_rand(-5, 5) / 10
+            )));
+        }
+    }
+
+    /** entity event sent to everyone who sees the mob: 7 = tame success, 6 = tame fail */
     public function sendEntityEvent(int $event){
         foreach($this->getViewers() as $player){
             $pk = new EntityEventPacket();
@@ -106,7 +121,7 @@ trait Breedable{
             $this->growTime = max(1, (int) ($this->growTime * 0.9));
         }elseif($this->canBreed() && $this->loveTime <= 0 && $this->breedCooldown <= 0){
             $this->loveTime = 600;
-            $this->sendEntityEvent(7);
+            $this->showHearts();
         }else{
             return false;
         }
@@ -130,7 +145,7 @@ trait Breedable{
         }
         $this->loveTime = max(0, $this->loveTime - $tickDiff);
         if($this->loveTime % 20 < $tickDiff){
-            $this->sendEntityEvent(7);
+            $this->showHearts();
         }
 
         $mate = $this->findMate();
