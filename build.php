@@ -1,6 +1,6 @@
 <?php
 // Build the plugin:  php -d phar.readonly=0 build.php
-$out = __DIR__ . '/PureEntities-0.14.phar';
+$out = __DIR__ . '/PureEntities-1.5.phar';
 @unlink($out);
 $phar = new Phar($out);
 $phar->buildFromDirectory(__DIR__, '#^' . preg_quote(__DIR__, '#') . '/(plugin\.yml|LICENSE|src/|resources/)#');

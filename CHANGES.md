@@ -40,3 +40,17 @@ Build with `php -d phar.readonly=0 build.php`.
 
 - Blazes take damage while touching water.
 - Skeletons, snow golems and witches play the server's own bow/throw sound, sent from head height to nearby players.
+
+## 1.5
+
+Right-click (tap the button on) a mob to use the held item.
+
+- Cows and mooshrooms: empty bucket gives milk; bowl on a mooshroom gives stew.
+- Sheep: shears give 1-3 wool in the sheep's colour; wool regrows after the sheep eats grass. Natural colours and lambs that inherit them.
+- Animals follow players holding their food, breed, and raise babies that follow adults and grow up in 20 minutes.
+  - Cow, mooshroom, sheep: wheat. Pig: carrot, potato, beetroot. Chicken: seeds. Rabbit: carrot, golden carrot, dandelion.
+  - Tamed wolf: meat. Tamed cat: raw fish or salmon.
+- Wolves: tame with bones; follow, sit, teleport to the owner, defend the owner, heal with meat.
+- Ocelots: flee players, can be tempted with raw fish, hunt chickens, take no fall damage; tame into cats. Creepers run from them.
+- Witches drink healing, fire resistance, water breathing and swiftness potions, and resist magic damage.
+- Fixed: a witch's slowness potion hitting a golem could crash the server.

@@ -77,6 +77,10 @@ class WitchPotion extends ThrownPotion{
                 $seconds = 45;
                 break;
             case Potion::SLOWNESS:
+                // the server crashes when a speed changing effect is put on a mob
+                if(!($entity instanceof Player)){
+                    return;
+                }
                 $id = Effect::SLOWNESS;
                 $seconds = 90;
                 break;

@@ -29,7 +29,14 @@ use milk\pureentities\entity\projectile\FireBall;
 use milk\pureentities\entity\projectile\SmallFireBall;
 use milk\pureentities\entity\projectile\WitchPotion;
 use milk\pureentities\tile\Spawner;
+use milk\pureentities\entity\BaseEntity;
 use pocketmine\block\Air;
+use pocketmine\entity\Creature;
+use pocketmine\event\entity\EntityDamageByEntityEvent;
+use pocketmine\event\entity\EntityDamageEvent;
+use pocketmine\event\server\DataPacketReceiveEvent;
+use pocketmine\network\protocol\InteractPacket;
+use pocketmine\Player;
 use pocketmine\entity\Entity;
 use pocketmine\event\block\BlockBreakEvent;
 use pocketmine\event\block\BlockPlaceEvent;
@@ -147,6 +154,53 @@ class PureEntities extends PluginBase implements Listener{
             ]),
         ]);
         return Entity::createEntity($type, $chunk, $nbt, ...$args);
+    }
+
+    /** right-click on a mob: feed, tame, sit, shear, milk */
+    public function DataPacketReceiveEvent(DataPacketReceiveEvent $ev){
+        $packet = $ev->getPacket();
+        if($ev->isCancelled() || !($packet instanceof InteractPacket) || $packet->action !== InteractPacket::ACTION_RIGHT_CLICK){
+            return;
+        }
+        $player = $ev->getPlayer();
+        if(!$player->spawned || !$player->isAlive() || $player->isSpectator()){
+            return;
+        }
+        $entity = $player->getLevel()->getEntity($packet->target);
+        if(!($entity instanceof BaseEntity) || $entity->closed || !$entity->isAlive() || $player->distanceSquared($entity) > 64){
+            return;
+        }
+        if($entity->onInteract($player, $player->getInventory()->getItemInHand())){
+            $ev->setCancelled();
+        }
+    }
+
+    /**
+     * tamed wolves defend their owner and join the owner's fights
+     *
+     * @priority MONITOR
+     * @ignoreCancelled true
+     */
+    public function EntityDamageEvent(EntityDamageEvent $ev){
+        if(!($ev instanceof EntityDamageByEntityEvent)){
+            return;
+        }
+        $victim = $ev->getEntity();
+        $attacker = $ev->getDamager();
+        if($victim instanceof Player && $attacker instanceof Creature){
+            $this->alertWolves($victim, $attacker);
+        }
+        if($attacker instanceof Player && $victim instanceof Creature){
+            $this->alertWolves($attacker, $victim);
+        }
+    }
+
+    private function alertWolves(Player $owner, Creature $enemy){
+        foreach($owner->getLevel()->getEntities() as $entity){
+            if($entity instanceof Wolf && $entity->isTamed() && $entity->isOwner($owner) && $entity->distanceSquared($owner) <= 1024){
+                $entity->setEnemy($enemy);
+            }
+        }
     }
 
     public function PlayerInteractEvent(PlayerInteractEvent $ev){

@@ -153,8 +153,12 @@ abstract class WalkingMonster extends WalkingEntity implements Monster{
         }
     }
 
+    protected function despawnsInPeaceful() : bool{
+        return true;
+    }
+
     public function onUpdate($currentTick){
-        if($this->server->getDifficulty() < 1){
+        if($this->server->getDifficulty() < 1 && $this->despawnsInPeaceful()){
             $this->close();
             return false;
         }

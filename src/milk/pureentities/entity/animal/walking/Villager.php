@@ -178,6 +178,11 @@ class Villager extends WalkingAnimal{
         return $target;
     }
 
+    // villagers are not bred by feeding
+    public function onInteract(Player $player, \pocketmine\item\Item $item) : bool{
+        return false;
+    }
+
     public function getDrops(){
         return [];
     }

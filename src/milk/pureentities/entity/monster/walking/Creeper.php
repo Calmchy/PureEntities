@@ -3,6 +3,7 @@
 namespace milk\pureentities\entity\monster\walking;
 
 use milk\pureentities\entity\monster\WalkingMonster;
+use milk\pureentities\entity\animal\walking\Ocelot;
 use pocketmine\entity\Creature;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Explosive;
@@ -61,6 +62,19 @@ class Creeper extends WalkingMonster implements Explosive{
     // as in Minecraft, creepers only go after players (not villagers or NPCs)
     public function targetOption(\pocketmine\entity\Creature $creature, float $distance) : bool{
         return $creature instanceof \pocketmine\Player && parent::targetOption($creature, $distance);
+    }
+
+    // creepers run from ocelots and cats
+    protected function checkTarget(){
+        foreach($this->level->getEntities() as $entity){
+            if($entity instanceof Ocelot && $entity->isAlive() && !$entity->closed && $this->distanceSquared($entity) <= 36){
+                $this->bombTime = 0;
+                $this->moveTime = 20;
+                $this->baseTarget = $this->escapePoint($entity);
+                return;
+            }
+        }
+        parent::checkTarget();
     }
 
     public function explode(){

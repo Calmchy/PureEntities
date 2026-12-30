@@ -6,7 +6,6 @@ use milk\pureentities\entity\animal\WalkingAnimal;
 use pocketmine\item\Item;
 use pocketmine\Player;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
-use pocketmine\entity\Creature;
 
 class Chicken extends WalkingAnimal{
     const NETWORK_ID = 10;
@@ -22,17 +21,17 @@ class Chicken extends WalkingAnimal{
     public function initEntity(){
         parent::initEntity();
 
-        $this->setMaxHealth(4);
+        $this->limitHealth(4);
     }
 
-    public function targetOption(Creature $creature, float $distance) : bool{
-        if($creature instanceof Player){
-            return $creature->isAlive() && !$creature->closed && $creature->getInventory()->getItemInHand()->getId() == Item::SEEDS && $distance <= 49;
-        }
-        return false;
+    public function getBreedFoods() : array{
+        return [Item::SEEDS, Item::MELON_SEEDS, Item::PUMPKIN_SEEDS, Item::BEETROOT_SEEDS];
     }
 
     public function getDrops(){
+        if($this->isBaby()){
+            return [];
+        }
         if($this->lastDamageCause instanceof EntityDamageByEntityEvent){
             switch(mt_rand(0, 2)){
                 case 0:

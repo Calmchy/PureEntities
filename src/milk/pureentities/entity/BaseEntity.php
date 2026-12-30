@@ -14,6 +14,7 @@ use pocketmine\entity\Entity;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\event\Timings;
+use pocketmine\item\Item;
 use pocketmine\level\Level;
 use pocketmine\level\sound\LaunchSound;
 use pocketmine\math\Math;
@@ -74,6 +75,11 @@ abstract class BaseEntity extends Creature{
 
     public function getSpeed() : float{
         return 1;
+    }
+
+    /** a player right-clicked this mob; return true if something happened */
+    public function onInteract(Player $player, Item $item) : bool{
+        return false;
     }
 
     public function initEntity(){

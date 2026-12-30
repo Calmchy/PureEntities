@@ -5,7 +5,6 @@ namespace milk\pureentities\entity\animal\walking;
 use milk\pureentities\entity\animal\WalkingAnimal;
 use pocketmine\item\Item;
 use pocketmine\Player;
-use pocketmine\entity\Creature;
 
 class Rabbit extends WalkingAnimal{
     const NETWORK_ID = 18;
@@ -24,17 +23,17 @@ class Rabbit extends WalkingAnimal{
     public function initEntity(){
         parent::initEntity();
 
-        $this->setMaxHealth(3);
+        $this->limitHealth(3);
     }
 
-    public function targetOption(Creature $creature, float $distance) : bool{
-        if($creature instanceof Player){
-            return $creature->spawned && $creature->isAlive() && !$creature->closed && $creature->getInventory()->getItemInHand()->getId() == Item::SEEDS && $distance <= 49;
-        }
-        return false;
+    public function getBreedFoods() : array{
+        return [Item::CARROT, Item::GOLDEN_CARROT, Item::DANDELION];
     }
 
     public function getDrops(){
+        if($this->isBaby()){
+            return [];
+        }
         return [];
     }
 
