@@ -3,6 +3,10 @@
 namespace milk\pureentities\entity\animal\walking;
 
 use milk\pureentities\entity\animal\WalkingAnimal;
+use milk\pureentities\PureEntities;
+use pocketmine\block\Block;
+use pocketmine\level\Location;
+use pocketmine\level\particle\HugeExplodeParticle;
 use pocketmine\item\Item;
 use pocketmine\Player;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
@@ -10,8 +14,10 @@ use pocketmine\event\entity\EntityDamageByEntityEvent;
 class Mooshroom extends WalkingAnimal{
     const NETWORK_ID = 16;
 
-    public $width = 1.45;
-    public $height = 1.12;
+    // same body as a cow
+    public $width = 0.9;
+    public $height = 1.3;
+    public $eyeHeight = 1.2;
 
     public function getName(){
         return "Mooshroom";
@@ -55,7 +61,47 @@ class Mooshroom extends WalkingAnimal{
         }
     }
 
+    /** turns an adult into a cow and drops 5 red mushrooms */
+    protected function shear(Player $player, Item $item) : bool{
+        if($this->closed || !$this->isAlive() || $this->isBaby()){
+            return false;
+        }
+        $level = $this->level;
+        $position = new Location($this->x, $this->y, $this->z, $this->yaw, $this->pitch, $level);
+        $cow = PureEntities::create("Cow", $position);
+        if($cow === null){
+            return false; // keep the mooshroom and the shears as they are
+        }
+        $cow->setHealth($this->getHealth());
+        if($this->getNameTag() !== ""){
+            $cow->setNameTag($this->getNameTag());
+            $cow->setNameTagVisible($this->isNameTagVisible());
+        }
+        if($this->fireTicks > 0){
+            $cow->setOnFire((int) ceil($this->fireTicks / 20));
+        }
+
+        // close first: a second tap then finds no mooshroom to shear
+        $this->close();
+        $cow->spawnToAll();
+
+        $middle = $position->add(0, 0.7, 0);
+        $level->addParticle(new HugeExplodeParticle($middle));
+        for($i = 0; $i < 5; $i++){
+            $level->dropItem($middle, Item::get(Block::RED_MUSHROOM, 0, 1));
+        }
+
+        if(!$player->isCreative()){
+            $item->setDamage($item->getDamage() + 1);
+            $player->getInventory()->setItemInHand($item->getDamage() >= $item->getMaxDurability() ? Item::get(Item::AIR, 0, 0) : $item);
+        }
+        return true;
+    }
+
     public function onInteract(Player $player, Item $item) : bool{
+        if($item->getId() === Item::SHEARS){
+            return $this->shear($player, $item);
+        }
         if($item->getId() === Item::BOWL && !$this->isBaby()){
             $this->exchange($player, Item::get(Item::MUSHROOM_STEW, 0, 1));
             return true;

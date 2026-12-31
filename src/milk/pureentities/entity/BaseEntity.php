@@ -252,10 +252,15 @@ abstract class BaseEntity extends Creature{
         $this->checkChunks();
 
         $this->checkGroundState($movX, $movY, $movZ, $dx, $dy, $dz);
+        $this->onPositionChanged();
         $this->updateFallState($dy, $this->onGround);
 
         Timings::$entityMoveTimer->stopTiming();
         return true;
+    }
+
+    /** called by move() at the new position, before fall damage is worked out */
+    protected function onPositionChanged(){
     }
 
     /** hostile mobs go after players and golems; only zombies also go after villagers */

@@ -85,7 +85,7 @@ class SnowGolem extends WalkingMonster implements ProjectileSource{
         return 36;
     }
 
-    protected function canSwim() : bool{
+    protected function floats() : bool{
         return false;
     }
 

@@ -113,8 +113,12 @@ class Creeper extends WalkingMonster implements Explosive{
         }
 
         if($this->isKnockback()){
-            $this->move($this->motionX * $tickDiff, $this->motionY, $this->motionZ * $tickDiff);
+            $drag = $this->inLiquid ? self::WATER_DRAG : 1;
+            $this->move($this->motionX * $drag * $tickDiff, $this->motionY * $drag, $this->motionZ * $drag * $tickDiff);
             $this->motionY -= 0.15 * $tickDiff;
+            if($this->inLiquid){
+                $this->motionY = max($this->motionY, -self::WATER_MAX_SPEED);
+            }
             $this->updateMovement();
             return true;
         }
@@ -122,7 +126,7 @@ class Creeper extends WalkingMonster implements Explosive{
         $before = $this->baseTarget;
         $this->checkTarget();
 
-        if($this->baseTarget instanceof Creature || $before != $this->baseTarget){
+        if($this->baseTarget instanceof Creature || $before != $this->baseTarget || ($this->inLiquid && $this->baseTarget instanceof Vector3)){
             $x = $this->baseTarget->x - $this->x;
             $y = $this->baseTarget->y - $this->y;
             $z = $this->baseTarget->z - $this->z;
@@ -155,9 +159,9 @@ class Creeper extends WalkingMonster implements Explosive{
 
         $dx = $this->motionX * $tickDiff;
         $dz = $this->motionZ * $tickDiff;
-        if($this->isWaterAt($this->y + 0.05)){
-            $dx *= 0.5; // half speed in water
-            $dz *= 0.5;
+        if($this->inLiquid){
+            $dx *= self::WATER_DRAG;
+            $dz *= self::WATER_DRAG;
         }
         $isJump = $this->checkJump($dx, $dz);
         if($this->stayTime > 0){
@@ -168,14 +172,18 @@ class Creeper extends WalkingMonster implements Explosive{
             $this->move($dx, $this->motionY * $tickDiff, $dz);
             $af = new Vector2($this->x, $this->z);
 
-            if(($be->x != $af->x || $be->y != $af->y) && !$isJump){
+            if(($be->x != $af->x || $be->y != $af->y) && (!$isJump || ($this->inLiquid && !$this->jumping))){
                 $this->moveTime -= 90 * $tickDiff;
             }
         }
 
         if(!$isJump){
-            // on ground keep a small downward push, otherwise fall faster each tick
-            $this->motionY = $this->onGround ? -0.08 : max($this->motionY - 0.08, -0.6);
+            if($this->inLiquid){
+                $this->motionY = $this->waterMotionY();
+            }else{
+                // on ground keep a small downward push, otherwise fall faster each tick
+                $this->motionY = $this->onGround ? -0.08 : max($this->motionY - 0.08, -0.6);
+            }
         }
         $this->updateMovement();
         return true;

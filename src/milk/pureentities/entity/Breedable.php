@@ -49,7 +49,7 @@ trait Breedable{
 
     private function updateBabyState(){
         $baby = $this->growTime > 0;
-        $this->setDataFlag(14, 0, $baby); // ageable flags, baby bit
+        $this->setDataFlag(14, 0, $baby, self::DATA_TYPE_BYTE); // ageable flags, baby bit
         if($baby !== $this->smallSize){
             $this->smallSize = $baby;
             $scale = $baby ? 0.5 : 2;

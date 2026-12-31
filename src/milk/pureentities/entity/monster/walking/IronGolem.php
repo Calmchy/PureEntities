@@ -30,7 +30,7 @@ class IronGolem extends WalkingMonster{
         $this->setMinDamage([0, 7, 7, 7]);
     }
 
-    protected function canSwim() : bool{
+    protected function floats() : bool{
         return false;
     }
 

@@ -83,7 +83,7 @@ class Witch extends WalkingMonster implements ProjectileSource{
         }
         $target = $this->baseTarget;
         if($target instanceof Creature && $this->swiftTime <= 0 && mt_rand(1, 100) <= 50 && $this->distanceSquared($target) > 121){
-            return Potion::SPEED;
+            return Potion::SWIFTNESS;
         }
         return null;
     }
@@ -122,7 +122,7 @@ class Witch extends WalkingMonster implements ProjectileSource{
             case Potion::WATER_BREATHING:
                 $this->addEffect(Effect::getEffect(Effect::WATER_BREATHING)->setDuration(3600));
                 break;
-            case Potion::SPEED:
+            case Potion::SWIFTNESS:
                 $this->swiftTime = 3600;
                 break;
         }

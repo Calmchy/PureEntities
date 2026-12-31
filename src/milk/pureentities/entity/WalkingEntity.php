@@ -19,7 +19,21 @@ use pocketmine\entity\Entity;
  */
 abstract class WalkingEntity extends BaseEntity{
 
+    /** horizontal movement is multiplied by this in water (lower = more drag) */
+    const WATER_DRAG = 0.5;
+    /** share of the vertical speed kept each tick in water */
+    const WATER_FRICTION = 0.8;
+    /** upward push per tick while a floating mob is deep enough (higher = stronger bobbing) */
+    const WATER_BUOYANCY = 0.04;
+    /** downward pull per tick near the surface, and always for sinking mobs */
+    const WATER_GRAVITY = 0.02;
+    /** fastest a mob rises or sinks in water, in blocks per tick */
+    const WATER_MAX_SPEED = 0.1;
+
     protected $jumping = false;
+
+    /** true if the feet were in liquid after the last move() */
+    protected $inLiquid = false;
 
     /** @var Vector3|null */
     private $shore = null;
@@ -81,8 +95,8 @@ abstract class WalkingEntity extends BaseEntity{
             return;
         }
 
-        // in water with nothing better to do: head for the closest bank
-        if($this->isWaterAt($this->y + 0.05) && ($this->moveTime <= 0 || $this->baseTarget === null || $this->baseTarget !== $this->shore)){
+        // a mob that hates water heads for the closest bank; others just keep wandering
+        if($escaping && ($this->moveTime <= 0 || $this->baseTarget === null || $this->baseTarget !== $this->shore)){
             $this->shore = $this->findShore();
             if($this->shore !== null){
                 $this->baseTarget = $this->shore;
@@ -108,7 +122,18 @@ abstract class WalkingEntity extends BaseEntity{
         return 0.6;
     }
 
-    protected function canSwim() : bool{
+    /** vertical speed for the next airborne tick (outside water) */
+    protected function fallMotionY($motionY) : float{
+        return max($motionY - 0.08, -$this->getMaxFallSpeed());
+    }
+
+    /** lets a mob change this tick's horizontal step (rabbits pause between hops) */
+    protected function limitStep($dx, $dz, $tickDiff) : array{
+        return [$dx, $dz];
+    }
+
+    /** false for heavy mobs, which sink and walk along the bottom */
+    protected function floats() : bool{
         return true;
     }
 
@@ -146,7 +171,28 @@ abstract class WalkingEntity extends BaseEntity{
     }
 
     protected function isWaterAt($y) : bool{
-        return $this->level->getBlock(new Vector3(Math::floorFloat($this->x), Math::floorFloat($y), Math::floorFloat($this->z))) instanceof Liquid;
+        // ids 8-11 are the liquids; reading the id avoids creating a Block object
+        $id = $this->level->getBlockIdAt(Math::floorFloat($this->x), Math::floorFloat($y), Math::floorFloat($this->z));
+        return $id >= 8 && $id <= 11;
+    }
+
+    protected function onPositionChanged(){
+        $this->inLiquid = $this->isWaterAt($this->y + 0.05);
+        if($this->inLiquid){
+            $this->fallDistance = 0;
+        }
+    }
+
+    /** vertical speed for the next tick in water */
+    protected function waterMotionY() : float{
+        $motion = $this->motionY * self::WATER_FRICTION;
+        $probe = max(0.1, min(0.4, $this->eyeHeight - 0.2));
+        if($this->floats() && $this->isWaterAt($this->y + $probe)){
+            $motion += self::WATER_BUOYANCY;
+        }else{
+            $motion -= self::WATER_GRAVITY;
+        }
+        return max(-self::WATER_MAX_SPEED, min(self::WATER_MAX_SPEED, $motion));
     }
 
     /** true if a mob can climb onto the block at this position */
@@ -180,10 +226,10 @@ abstract class WalkingEntity extends BaseEntity{
         return $best;
     }
 
-    /** float with the head above water and hop onto a bank in the way */
-    private function swim($dx, $dz) : bool{
+    /** bob at the surface, hopping onto a bank that is in the way */
+    private function bob($dx, $dz) : bool{
         $length = sqrt($dx * $dx + $dz * $dz);
-        if($length > 0){
+        if($length > 0 && $this->stayTime <= 0){
             $ahead = $this->width / 2 + 0.3;
             $x = Math::floorFloat($this->x + $dx / $length * $ahead);
             $z = Math::floorFloat($this->z + $dz / $length * $ahead);
@@ -194,9 +240,7 @@ abstract class WalkingEntity extends BaseEntity{
                 return true;
             }
         }
-        $probe = max(0.1, min(0.4, $this->eyeHeight - 0.2));
-        // rise when deep, sink when near the surface, so the mob bobs
-        $this->motionY = $this->isWaterAt($this->y + $probe) ? 0.06 : -0.04;
+        $this->motionY = $this->waterMotionY();
         return true;
     }
 
@@ -246,16 +290,16 @@ abstract class WalkingEntity extends BaseEntity{
      * @return bool
      */
     protected function checkJump($dx, $dz){
-        if($this->canSwim() && $this->isWaterAt($this->y + 0.05) && !($this->jumping && $this->motionY > 0)){
+        if($this->floats() && $this->inLiquid && !($this->jumping && $this->motionY > 0)){
             $this->jumping = false;
-            return $this->swim($dx, $dz);
+            return $this->bob($dx, $dz);
         }
 
         if($this->jumping){
             if($this->onGround && $this->motionY <= 0){
                 $this->jumping = false;
             }else{
-                $this->motionY -= 0.08;
+                $this->motionY = $this->fallMotionY($this->motionY);
                 return true;
             }
         }
@@ -302,15 +346,16 @@ abstract class WalkingEntity extends BaseEntity{
         }
 
         if($this->isKnockback()){
-            $this->move($this->motionX * $tickDiff, $this->motionY, $this->motionZ * $tickDiff);
-            $this->motionY = max($this->motionY - 0.2 * $tickDiff, -$this->getMaxFallSpeed());
+            $drag = $this->inLiquid ? self::WATER_DRAG : 1;
+            $this->move($this->motionX * $drag * $tickDiff, $this->motionY * $drag, $this->motionZ * $drag * $tickDiff);
+            $this->motionY = max($this->motionY - 0.2 * $tickDiff, -($this->inLiquid ? self::WATER_MAX_SPEED : $this->getMaxFallSpeed()));
             $this->updateMovement();
             return null;
         }
 
         $before = $this->baseTarget;
         $this->checkTarget();
-        if($this->baseTarget instanceof Creature or $before !== $this->baseTarget){
+        if($this->baseTarget instanceof Creature or $before !== $this->baseTarget or ($this->inLiquid && $this->baseTarget instanceof Vector3)){
             $x = $this->baseTarget->x - $this->x;
             $y = $this->baseTarget->y - $this->y;
             $z = $this->baseTarget->z - $this->z;
@@ -329,17 +374,18 @@ abstract class WalkingEntity extends BaseEntity{
 
         $dx = $this->motionX * $tickDiff;
         $dz = $this->motionZ * $tickDiff;
-        if($this->avoidsWater() && !$this->isWaterAt($this->y + 0.05) && $this->isWaterAhead($dx, $dz)){
+        if($this->avoidsWater() && !$this->inLiquid && $this->isWaterAhead($dx, $dz)){
             // stop at the edge; a wandering mob picks another way on the next tick
             $dx = $dz = $this->motionX = $this->motionZ = 0;
             if(!($this->baseTarget instanceof Creature)){
                 $this->moveTime = 0;
             }
         }
-        if($this->isWaterAt($this->y + 0.05)){
-            $dx *= 0.5; // half speed in water
-            $dz *= 0.5;
+        if($this->inLiquid){
+            $dx *= self::WATER_DRAG;
+            $dz *= self::WATER_DRAG;
         }
+        list($dx, $dz) = $this->limitStep($dx, $dz, $tickDiff);
         $isJump = $this->checkJump($dx, $dz);
         if($this->stayTime > 0){
             $this->stayTime -= $tickDiff;
@@ -349,14 +395,18 @@ abstract class WalkingEntity extends BaseEntity{
             $this->move($dx, $this->motionY * $tickDiff, $dz);
             $af = new Vector2($this->x, $this->z);
 
-            if(($be->x != $af->x || $be->y != $af->y) && !$isJump){
+            if(($be->x != $af->x || $be->y != $af->y) && (!$isJump || ($this->inLiquid && !$this->jumping))){
                 $this->moveTime -= 90 * $tickDiff;
             }
         }
 
         if(!$isJump){
-            // on ground keep a small downward push, otherwise fall faster each tick
-            $this->motionY = $this->onGround ? -0.08 : max($this->motionY - 0.08, -$this->getMaxFallSpeed());
+            if($this->inLiquid){
+                $this->motionY = $this->waterMotionY();
+            }else{
+                // on ground keep a small downward push, otherwise fall faster each tick
+                $this->motionY = $this->onGround ? -0.08 : $this->fallMotionY($this->motionY);
+            }
         }
         $this->updateMovement();
         return $this->baseTarget;

@@ -75,3 +75,33 @@ Right-click (tap the button on) a mob to use the held item.
 - Breeding shows heart particles.
 - Tamed pets send the owner name again, for the Sit/Stand button (experimental).
 - Added comments to the main classes.
+
+## 1.10
+
+- Ground mobs no longer swim to the nearest bank; they keep heading for their target, slowed by water drag, and bob at the surface.
+- Iron golems and snow golems sink and walk along the bottom (snow golems still head for a bank).
+- No fall damage when landing in water.
+- Fixed mobs staying pressed against a wall in water.
+
+## 1.11
+
+- Fixed a startup crash in 1.10: a property name clashed with one in Wolf.
+
+## 1.12
+
+- Chickens glide with 0.6 damping, including after a jump, and send motion while falling.
+- The baby flag is sent as a byte.
+
+## 1.13
+
+- Shears turn an adult mooshroom into a cow and drop 5 red mushrooms.
+- Mooshrooms are the same size as cows.
+
+## 1.14
+
+- Bats now work: registered with the correct id, fluttery flight, hanging under ceilings, waking near players, escaping water.
+
+## 1.15
+
+- Rabbits hop with pauses, flee from attackers and have coat colours.
+- Fixed a witch crash: the swiftness potion used a constant the server does not have.

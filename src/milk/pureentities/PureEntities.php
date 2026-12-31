@@ -3,6 +3,7 @@
 namespace milk\pureentities;
 
 use pocketmine\event\player\PlayerAnimationEvent;
+use milk\pureentities\entity\animal\flying\Bat;
 use milk\pureentities\entity\animal\walking\Chicken;
 use milk\pureentities\entity\animal\walking\Cow;
 use milk\pureentities\entity\animal\walking\Mooshroom;
@@ -66,6 +67,7 @@ class PureEntities extends PluginBase implements Listener{
 
     public function onLoad(){
         $classes = [
+            Bat::class,
             Blaze::class,
             CaveSpider::class,
             Chicken::class,

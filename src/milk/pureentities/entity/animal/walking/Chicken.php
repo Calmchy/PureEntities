@@ -15,6 +15,13 @@ class Chicken extends WalkingAnimal{
     public $height = 0.7;
     public $eyeHeight = 0.7;
 
+    /** share of the falling speed kept each tick (lower = slower glide) */
+    const GLIDE_DAMPING = 0.6;
+    /** send motion packets while falling, so the client can flap the wings */
+    const SEND_FALL_MOTION = true;
+
+    private $gliding = false;
+
     public function getName(){
         return "Chicken";
     }
@@ -25,9 +32,33 @@ class Chicken extends WalkingAnimal{
         $this->limitHealth(4);
     }
 
-    // chickens flutter down slowly
+    // chickens flutter down slowly: gravity, then damping (settles at 0.12 blocks per tick)
+    protected function fallMotionY($motionY) : float{
+        $motionY -= 0.08;
+        return $motionY < 0 ? $motionY * self::GLIDE_DAMPING : $motionY;
+    }
+
+    // the same limit while knocked back
     protected function getMaxFallSpeed() : float{
-        return 0.1;
+        return 0.12;
+    }
+
+    protected function onPositionChanged(){
+        parent::onPositionChanged();
+        $this->fallDistance = 0;
+    }
+
+    public function updateMovement(){
+        parent::updateMovement();
+        if(!self::SEND_FALL_MOTION){
+            return;
+        }
+        $falling = !$this->onGround && !$this->inLiquid && $this->motionY < 0;
+        if($falling || $this->gliding){
+            // vertical only: the position packets already handle walking. Zero once on landing.
+            $this->level->addEntityMotion($this->chunk->getX(), $this->chunk->getZ(), $this->id, 0, $falling ? $this->motionY : 0, 0);
+            $this->gliding = $falling;
+        }
     }
 
     // and never take fall damage
