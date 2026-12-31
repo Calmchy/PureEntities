@@ -12,6 +12,7 @@ use milk\pureentities\entity\animal\walking\Pig;
 use milk\pureentities\entity\animal\walking\Rabbit;
 use milk\pureentities\entity\animal\walking\Sheep;
 use milk\pureentities\entity\monster\flying\Blaze;
+use milk\pureentities\entity\monster\jumping\Slime;
 use milk\pureentities\entity\monster\flying\Ghast;
 use milk\pureentities\entity\monster\walking\CaveSpider;
 use milk\pureentities\entity\monster\walking\Creeper;
@@ -86,7 +87,7 @@ class PureEntities extends PluginBase implements Listener{
             Sheep::class,
             Silverfish::class,
             Skeleton::class,
-            //Slime::class,
+            Slime::class,
             SnowGolem::class,
             Spider::class,
             Wolf::class,
@@ -126,6 +127,7 @@ class PureEntities extends PluginBase implements Listener{
         // register again so these replace the server's own AI-less Villager and Witch
         Entity::registerEntity(Villager::class, true);
         Entity::registerEntity(Witch::class, true);
+        Entity::registerEntity(Slime::class, true);
 
         $this->getServer()->getPluginManager()->registerEvents($this, $this);
         $this->getServer()->getScheduler()->scheduleRepeatingTask(new \milk\pureentities\task\AutoSpawnTask($this), 200);

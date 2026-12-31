@@ -146,3 +146,28 @@ Right-click (tap the button on) a mob to use the held item.
 
 - Endermen are neutral: they only turn on whoever stares at their head or hits them.
 - Angry endermen send screaming metadata, teleport to distant or hidden enemies and hit and run.
+
+## 1.24
+
+- Endermen: land on the floor's real surface, lose knockback on teleport and are resent to clients afterwards.
+- Endermen: walk slowly when calm (with the client's "no AI" flag off) and chase much faster.
+- Endermen: pick up, carry and put down blocks; the held block is saved.
+- Endermen: ghast cry when provoked (0.14 has no enderman scream).
+- Endermen: in water or rain they teleport every half second instead of every tick.
+
+## 1.25
+
+- Endermen step up one block instead of jumping, and only where the whole body fits.
+- Endermen keep "no AI" on, so the client no longer moves them by itself.
+- Endermen: no more ghast cry; chase faster and at the same speed in every direction.
+
+## 1.26
+
+- Endermen teleport to a random spot 6-16 blocks from their enemy, not right beside it, and then run in.
+- Stepping up a block no longer counts as being stuck.
+
+## 1.27
+
+- Slimes are now registered and replace the server's own.
+- They hop (never slide), float and hop in water, and come from a spawn egg in sizes 1, 2 and 4.
+- Hitbox, health, damage and knockback follow the size; slimes split into 2-4 smaller ones.

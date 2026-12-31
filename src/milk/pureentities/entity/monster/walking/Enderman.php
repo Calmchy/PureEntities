@@ -3,6 +3,7 @@
 namespace milk\pureentities\entity\monster\walking;
 
 use milk\pureentities\entity\monster\WalkingMonster;
+use milk\pureentities\PureEntities;
 use pocketmine\block\Block;
 use pocketmine\entity\Creature;
 use pocketmine\entity\Entity;
@@ -13,8 +14,11 @@ use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\item\Item;
 use pocketmine\level\particle\PortalParticle;
 use pocketmine\level\sound\EndermanTeleportSound;
+use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Math;
 use pocketmine\math\Vector3;
+use pocketmine\nbt\tag\ByteTag;
+use pocketmine\nbt\tag\ShortTag;
 use pocketmine\Player;
 
 class Enderman extends WalkingMonster{
@@ -44,12 +48,35 @@ class Enderman extends WalkingMonster{
     const DATA_SCREAMING = 18;
 
     /** beyond this many blocks it teleports to its enemy */
-    const AMBUSH_DISTANCE = 8;
+    const AMBUSH_DISTANCE = 16;
+    /** how far from its enemy a teleport lands, picked at random */
+    const NEAR_MIN = 6;
+    const NEAR_MAX = 16;
     const AMBUSH_COOLDOWN = 60;
     /** percent chance to jump elsewhere after being hit / after landing a hit */
     const HIT_RUN_TAKEN = 35;
     const HIT_RUN_DEALT = 25;
     const HIT_RUN_COOLDOWN = 40;
+
+    /** walking speed multiplier when calm / when chasing */
+    const SPEED_IDLE = 0.7;
+    const SPEED_ANGRY = 2.3;
+    /** ticks it stands still after a teleport */
+    const TELEPORT_PAUSE = 10;
+    /** resend the whole mob after a teleport, so the client cannot keep a wrong height */
+    const RESPAWN_AFTER_TELEPORT = true;
+    /** ticks between two screams */
+    const SCREAM_COOLDOWN = 100;
+    /** one chance in this many, per tick, to try to take / put down a block */
+    const PICKUP_CHANCE = 200;
+    const PLACE_CHANCE = 600;
+    /** grass, dirt, sand, gravel, flowers, mushrooms, TNT, cactus, clay, pumpkin, melon, mycelium, podzol */
+    const CARRYABLE = [2, 3, 12, 13, 37, 38, 39, 40, 46, 81, 82, 86, 103, 110, 243];
+
+    private $stepping = false;
+    private $carriedId = 0;
+    private $carriedMeta = 0;
+    private $screamTime = 0;
 
     /** @var Creature|null the one that provoked it */
     private $enemy = null;
@@ -65,13 +92,26 @@ class Enderman extends WalkingMonster{
     public $height = 2.8;
 
     public function getSpeed() : float{
-        return 1.21;
+        return $this->enemy !== null ? self::SPEED_ANGRY : self::SPEED_IDLE;
     }
 
     public function initEntity(){
         parent::initEntity();
 
         $this->setDamage([0, 4, 7, 10]);
+        // "no AI" stays on (set by the parent): without it the client moves the mob by itself
+
+        $id = isset($this->namedtag->carried) ? (int) $this->namedtag["carried"] : 0;
+        $meta = isset($this->namedtag->carriedData) ? (int) $this->namedtag["carriedData"] : 0;
+        if(in_array($id, self::CARRYABLE, true)){
+            $this->setCarried($id, $meta);
+        }
+    }
+
+    public function saveNBT(){
+        parent::saveNBT();
+        $this->namedtag->carried = new ShortTag("carried", $this->carriedId);
+        $this->namedtag->carriedData = new ByteTag("carriedData", $this->carriedMeta);
     }
 
     public function getName(){
@@ -136,6 +176,7 @@ class Enderman extends WalkingMonster{
         if($this->enemy === null){
             $this->ambushTime = self::AMBUSH_COOLDOWN / 2;
             $this->setAngry(true);
+            $this->scream();
         }
         $this->enemy = $enemy;
         $this->baseTarget = $enemy;
@@ -158,8 +199,79 @@ class Enderman extends WalkingMonster{
         }else{
             $this->setDataProperty(self::DATA_SCREAMING, self::DATA_TYPE_BYTE, $angry ? 1 : 0);
         }
-        // the client may not animate a mob flagged "no AI"
-        $this->setDataProperty(self::DATA_NO_AI, self::DATA_TYPE_BYTE, $angry ? 0 : 1);
+    }
+
+    /** the only enderman sound used by this server is the teleport one */
+    private function scream(){
+        if($this->screamTime > 0){
+            return;
+        }
+        $this->screamTime = self::SCREAM_COOLDOWN;
+        $this->level->addSound(new EndermanTeleportSound(new Vector3($this->x, $this->y + 2.5, $this->z)));
+    }
+
+    /** chase at the same speed in every direction */
+    public function getSpeedBoost() : float{
+        if($this->enemy === null){
+            return 1.0;
+        }
+        $x = $this->enemy->x - $this->x;
+        $z = $this->enemy->z - $this->z;
+        $length = sqrt($x * $x + $z * $z);
+        return $length > 0 ? (abs($x) + abs($z)) / $length : 1.0;
+    }
+
+    /**
+     * Steps straight up onto a block instead of jumping: a jump rises 1.5 blocks,
+     * which looks like bouncing on a mob this tall.
+     */
+    protected function checkJump($dx, $dz){
+        if($this->inLiquid){
+            return parent::checkJump($dx, $dz);
+        }
+        if($this->stepping){
+            // now above the edge: walk onto it and settle
+            $this->stepping = false;
+            $this->motionY = -0.08;
+            return false;
+        }
+        $length = sqrt($dx * $dx + $dz * $dz);
+        if(!$this->onGround || $this->stayTime > 0 || $length <= 0){
+            return false;
+        }
+        $nx = $dx / $length;
+        $nz = $dz / $length;
+        $half = $this->width / 2;
+        $ahead = $half + $length + 0.05;
+        $y = Math::floorFloat($this->y + 0.05);
+        $top = $this->y;
+        // the middle and both shoulders, so a corner is not missed
+        foreach([-$half, 0, $half] as $side){
+            $x = Math::floorFloat($this->x + $nx * $ahead - $nz * $side);
+            $z = Math::floorFloat($this->z + $nz * $ahead + $nx * $side);
+            $block = $this->level->getBlock(new Vector3($x, $y, $z));
+            $box = $block->isSolid() ? $block->getBoundingBox() : null;
+            if($box !== null){
+                $top = max($top, $box->maxY);
+            }
+        }
+        $rise = $top - $this->y;
+        if($rise < 0.05 || $rise > 1.05){
+            return false;
+        }
+        // the whole body must fit up there, or it would try again and again
+        foreach([-$half, 0, $half] as $side){
+            $x = Math::floorFloat($this->x + $nx * $ahead - $nz * $side);
+            $z = Math::floorFloat($this->z + $nz * $ahead + $nx * $side);
+            for($h = Math::floorFloat($top + 0.01); $h <= Math::floorFloat($top + $this->height); $h++){
+                if($this->level->getBlock(new Vector3($x, $h, $z))->isSolid()){
+                    return false;
+                }
+            }
+        }
+        $this->stepping = true;
+        $this->motionY = $rise + 0.01;
+        return true;
     }
 
     /** true if the player's crosshair is on the enderman's head */
@@ -208,16 +320,16 @@ class Enderman extends WalkingMonster{
             $this->calm();
             return;
         }
-        // too far, out of sight or walking into something: appear next to the enemy
+        // too far, out of sight or walking into something: appear somewhere around the enemy
         if($this->ambushTime <= 0 && $this->stayTime <= 0
-            && (!$seen || $this->isCollidedHorizontally || $this->distanceSquared($this->enemy) > self::AMBUSH_DISTANCE ** 2)){
+            && (!$seen || ($this->isCollidedHorizontally && !$this->stepping) || $this->distanceSquared($this->enemy) > self::AMBUSH_DISTANCE ** 2)){
             $this->ambushTime = self::AMBUSH_COOLDOWN;
-            $this->teleportNear($this->enemy, 2, 4, true);
+            $this->teleportNear($this->enemy, self::NEAR_MIN, self::NEAR_MAX, false);
         }
     }
 
     private function hitAndRun(int $chance){
-        if($this->hitRunTime <= 0 && mt_rand(1, 100) <= $chance && $this->teleportNear($this->enemy, 4, 10, false)){
+        if($this->hitRunTime <= 0 && mt_rand(1, 100) <= $chance && $this->teleportNear($this->enemy, self::NEAR_MIN, self::NEAR_MAX, false)){
             $this->hitRunTime = self::HIT_RUN_COOLDOWN;
             $this->stayTime = 0;
         }
@@ -266,16 +378,34 @@ class Enderman extends WalkingMonster{
         return false;
     }
 
+    /** $y is the block the feet go into; the floor is the block under it */
     private function teleportSafely($x, $y, $z) : bool{
+        // stand on the floor's real surface (a slab is lower than a full block)
+        $floor = $this->level->getBlock(new Vector3($x, $y - 1, $z));
+        $box = $floor->getBoundingBox();
+        $feet = $box === null ? $y : max($y - 0.9375, min($y + 0.5, $box->maxY));
+
         $this->teleportEffect();
-        if(!$this->teleport(new Vector3($x + 0.5, $y, $z + 0.5))){
+        if(!$this->teleport(new Vector3($x + 0.5, $feet, $z + 0.5))){
             return false; // a plugin refused it
         }
+        // a hit's knockback must not carry on at the new place
+        $this->clearKnockback();
         $this->motionX = $this->motionY = $this->motionZ = 0;
         $this->fallDistance = 0;
+        $this->onGround = true;
         $this->jumping = false;
+        $this->stepping = false;
         $this->moveTime = 0;
+        $this->stayTime = self::TELEPORT_PAUSE;
+        if(self::RESPAWN_AFTER_TELEPORT){
+            $this->despawnFromAll();
+            $this->spawnToAll();
+        }
         $this->teleportEffect();
+        if(PureEntities::DEBUG){
+            $this->server->getLogger()->info("Enderman teleport: floor id " . $floor->getId() . " at y=" . ($y - 1) . ", feet y=" . $this->y);
+        }
         return true;
     }
 
@@ -286,15 +416,16 @@ class Enderman extends WalkingMonster{
         }
         $this->dodgeTime -= $tickDiff;
         $this->wetTime -= $tickDiff;
+        $this->screamTime -= $tickDiff;
 
         if($this->isWet()){
             if($this->wetTime <= 0){
                 $this->wetTime = 10;
                 $ev = new EntityDamageEvent($this, EntityDamageEvent::CAUSE_DROWNING, 2);
                 $this->attack($ev->getFinalDamage(), $ev);
-            }
-            if($this->isAlive()){
-                $this->teleportRandomly();
+                if($this->isAlive()){
+                    $this->teleportRandomly();
+                }
             }
             return true;
         }
@@ -303,7 +434,125 @@ class Enderman extends WalkingMonster{
             $this->dodge();
         }
         $this->updateAnger($tickDiff);
+        if($this->enemy === null && $this->onGround && !$this->isKnockback()){
+            $this->handleBlocks();
+        }
         return $hasUpdate;
+    }
+
+    private function handleBlocks(){
+        if($this->carriedId === 0){
+            if(mt_rand(1, self::PICKUP_CHANCE) === 1){
+                $this->pickUpBlock();
+            }
+        }elseif(mt_rand(1, self::PLACE_CHANCE) === 1){
+            $this->placeBlock();
+        }
+    }
+
+    private function randomNearby(int $low, int $high) : Vector3{
+        return new Vector3(Math::floorFloat($this->x) + mt_rand(-2, 2),
+            Math::floorFloat($this->y + 0.05) + mt_rand($low, $high),
+            Math::floorFloat($this->z) + mt_rand(-2, 2));
+    }
+
+    private function isUsable(Vector3 $pos) : bool{
+        return $pos->y >= 1 && $pos->y <= 126 && $this->level->isChunkLoaded($pos->x >> 4, $pos->z >> 4);
+    }
+
+    private function pickUpBlock(){
+        for($try = 0; $try < 8; $try++){
+            $pos = $this->randomNearby(-1, 2);
+            if(!$this->isUsable($pos)
+                || ($pos->x === Math::floorFloat($this->x) && $pos->z === Math::floorFloat($this->z))){
+                continue; // never the column it stands in
+            }
+            $id = $this->level->getBlockIdAt($pos->x, $pos->y, $pos->z);
+            // open air above: nothing is left floating
+            if(!in_array($id, self::CARRYABLE, true) || $this->level->getBlockIdAt($pos->x, $pos->y + 1, $pos->z) !== 0){
+                continue;
+            }
+            $block = $this->level->getBlock($pos);
+            $meta = $block->getDamage();
+            if($this->changeBlock($block, Block::get(0), $pos)){
+                $this->setCarried($id, $meta);
+            }
+            return;
+        }
+    }
+
+    private function placeBlock(){
+        for($try = 0; $try < 8; $try++){
+            $pos = $this->randomNearby(-1, 1);
+            if(!$this->isUsable($pos) || !$this->canPlaceAt($pos)){
+                continue;
+            }
+            if($this->changeBlock($this->level->getBlock($pos), Block::get($this->carriedId, $this->carriedMeta), $pos)){
+                $this->setCarried(0, 0);
+            }
+            return;
+        }
+    }
+
+    private function canPlaceAt(Vector3 $pos) : bool{
+        if($this->level->getBlockIdAt($pos->x, $pos->y, $pos->z) !== 0){
+            return false;
+        }
+        $below = $this->level->getBlock(new Vector3($pos->x, $pos->y - 1, $pos->z));
+        if(!$below->isSolid() || $below->isTransparent()){
+            return false;
+        }
+        $id = $this->carriedId;
+        if(($id === 37 || $id === 38) && !in_array($below->getId(), [2, 3, 60, 110, 243], true)){
+            return false;
+        }
+        if($id === 81){
+            if($below->getId() !== 12){
+                return false;
+            }
+            foreach([[1, 0], [-1, 0], [0, 1], [0, -1]] as $side){
+                if($this->level->getBlockIdAt($pos->x + $side[0], $pos->y, $pos->z + $side[1]) !== 0){
+                    return false;
+                }
+            }
+        }
+        // not inside itself, a player or another mob
+        $space = new AxisAlignedBB($pos->x, $pos->y, $pos->z, $pos->x + 1, $pos->y + 1, $pos->z + 1);
+        if($this->boundingBox->intersectsWith($space)){
+            return false;
+        }
+        foreach($this->level->getEntities() as $entity){
+            if($entity instanceof Creature && $entity->boundingBox->intersectsWith($space)){
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** change a block, unless a plugin cancels it */
+    private function changeBlock(Block $from, Block $to, Vector3 $pos) : bool{
+        $class = "pocketmine\\event\\entity\\EntityBlockChangeEvent";
+        if(class_exists($class)){
+            $ev = new $class($this, $from, $to);
+            $this->server->getPluginManager()->callEvent($ev);
+            if($ev->isCancelled()){
+                return false;
+            }
+            $to = $ev->getTo();
+        }
+        $this->level->setBlock($pos, $to, true, true);
+        return true;
+    }
+
+    /** remember the block in its hands and show it to players */
+    private function setCarried(int $id, int $meta){
+        $this->carriedId = $id;
+        $this->carriedMeta = $meta;
+        $idKey = Entity::class . "::DATA_ENDERMAN_HELD_ITEM_ID";
+        $metaKey = Entity::class . "::DATA_ENDERMAN_HELD_ITEM_DAMAGE";
+        $this->setDataProperty(defined($idKey) ? constant($idKey) : 16, self::DATA_TYPE_SHORT, $id);
+        $this->setDataProperty(defined($metaKey) ? constant($metaKey) : 17, self::DATA_TYPE_BYTE, $meta);
+        $this->sendData($this->getViewers());
     }
 
     private function dodge(){

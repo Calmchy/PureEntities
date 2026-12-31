@@ -62,6 +62,11 @@ abstract class BaseEntity extends Creature{
         return $this->knockbackTime > 0;
     }
 
+    /** drop what is left of a hit's knockback */
+    protected function clearKnockback(){
+        $this->knockbackTime = 0;
+    }
+
     public function isWallCheck() : bool{
         return $this->wallcheck;
     }
