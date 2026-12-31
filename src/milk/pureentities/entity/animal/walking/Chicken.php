@@ -30,6 +30,8 @@ class Chicken extends WalkingAnimal{
         parent::initEntity();
 
         $this->limitHealth(4);
+        // with the no-AI flag the client draws a walking chicken as if it were flying
+        $this->dataProperties[self::DATA_NO_AI] = [self::DATA_TYPE_BYTE, 0];
     }
 
     // chickens flutter down slowly: gravity, then damping (settles at 0.12 blocks per tick)
@@ -41,6 +43,14 @@ class Chicken extends WalkingAnimal{
     // the same limit while knocked back
     protected function getMaxFallSpeed() : float{
         return 0.12;
+    }
+
+    // falls straight down; a 1-block step jump and swimming still move forward
+    protected function limitStep($dx, $dz, $tickDiff) : array{
+        if(!$this->onGround && !$this->jumping && !$this->inLiquid){
+            return [0, 0];
+        }
+        return [$dx, $dz];
     }
 
     protected function onPositionChanged(){
