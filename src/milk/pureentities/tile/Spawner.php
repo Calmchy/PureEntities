@@ -3,7 +3,7 @@
 namespace milk\pureentities\tile;
 
 use milk\pureentities\PureEntities;
-use milk\randomjoin\Player;
+use pocketmine\Player;
 use pocketmine\level\format\FullChunk;
 use pocketmine\level\Position;
 use pocketmine\nbt\tag\CompoundTag;

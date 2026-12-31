@@ -33,6 +33,14 @@ abstract class WalkingAnimal extends WalkingEntity implements Animal{
         return $this->panicTime > 0;
     }
 
+    /** run around for at least this many ticks */
+    protected function startPanic(int $ticks){
+        if(!$this->isPanicking()){
+            $this->panicTurn = 0;
+        }
+        $this->panicTime = max($this->panicTime, $ticks);
+    }
+
     public function getSpeedBoost() : float{
         return $this->isPanicking() ? 1.8 : 1.0;
     }

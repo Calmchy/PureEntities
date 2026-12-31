@@ -38,6 +38,7 @@ use pocketmine\block\Air;
 use pocketmine\entity\Creature;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityCombustByEntityEvent;
+use pocketmine\event\entity\EntityCombustEvent;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\event\server\DataPacketReceiveEvent;
 use pocketmine\network\protocol\InteractPacket;
@@ -68,8 +69,8 @@ use pocketmine\block\Block;
  */
 class PureEntities extends PluginBase implements Listener{
 
-    public function onLoad(){
-        $classes = [
+    private static function mobClasses() : array{
+        return [
             Bat::class,
             Blaze::class,
             CaveSpider::class,
@@ -99,6 +100,10 @@ class PureEntities extends PluginBase implements Listener{
             FireBall::class,
             SmallFireBall::class
         ];
+    }
+
+    public function onLoad(){
+        $classes = self::mobClasses();
         foreach($classes as $name){
             Entity::registerEntity($name);
             if(
@@ -125,11 +130,10 @@ class PureEntities extends PluginBase implements Listener{
     }
 
     public function onEnable(){
-        // register again so these replace the server's own AI-less Villager and Witch
-        Entity::registerEntity(Villager::class, true);
-        Entity::registerEntity(Witch::class, true);
-        Entity::registerEntity(Slime::class, true);
-        Entity::registerEntity(MagmaCube::class, true);
+        // register every mob again, so none of the server's own AI-less classes replaces ours
+        foreach(self::mobClasses() as $name){
+            Entity::registerEntity($name, true);
+        }
 
         $this->getServer()->getPluginManager()->registerEvents($this, $this);
         $this->getServer()->getScheduler()->scheduleRepeatingTask(new \milk\pureentities\task\AutoSpawnTask($this), 200);
@@ -246,11 +250,7 @@ class PureEntities extends PluginBase implements Listener{
         if($isButton && $packet->action === 2){
             // an owner's hit on their own pet counts as a tap (sit / follow), so the pet takes no damage
             $pet = $player->getLevel()->getEntity($packet->target);
-            // flint and steel tapped on a creeper lights it instead of hitting it
-            $ignite = $pet instanceof Creeper && $item->getId() === Item::FLINT_STEEL;
-            // likewise shears on a snow golem that still has its pumpkin
-            $shear = $pet instanceof SnowGolem && !$pet->isSheared() && $item->getId() === Item::SHEARS;
-            if(!$ignite && !$shear && (!($pet instanceof BaseEntity) || !method_exists($pet, "isTamed") || !$pet->isTamed() || !$pet->isOwner($player))){
+            if(!($pet instanceof BaseEntity) || !method_exists($pet, "isTamed") || !$pet->isTamed() || !$pet->isOwner($player)){
                 return;
             }
             $ev->setCancelled();
@@ -263,10 +263,16 @@ class PureEntities extends PluginBase implements Listener{
             return;
         }
         $entity = $isButton ? $player->getLevel()->getEntity($packet->target) : $this->getLookedAtMob($player);
+        if($entity !== null && !($entity instanceof BaseEntity) && !($entity instanceof Player)){
+            // temporary: shows a mob that is not this plugin's
+            $this->getLogger()->info("tap on other entity: " . get_class($entity));
+        }
         if(!($entity instanceof BaseEntity) || $entity->closed || !$entity->isAlive() || $player->distanceSquared($entity) > 64){
             return;
         }
         $used = $entity->onInteract($player, $item);
+        // temporary, to see what the game sends; delete once everything works
+        $this->getLogger()->info("tap: " . $entity->getName() . " action=" . ($isButton ? $packet->action : "use") . " item=" . $item->getId() . " used=" . ($used ? "yes" : "no"));
         if($used){
             $this->lastInteract[$name] = $tick;
             $ev->setCancelled();
@@ -293,8 +299,9 @@ class PureEntities extends PluginBase implements Listener{
     }
 
     /** a burning projectile must not set an enderman alight: the server does this apart from the damage */
-    public function EntityCombustByEntityEvent(EntityCombustByEntityEvent $ev){
-        if($ev->getEntity() instanceof Enderman && $ev->getCombuster() instanceof \pocketmine\entity\Projectile){
+    public function EntityCombustEvent(EntityCombustEvent $ev){
+        // Genisys cannot register the ByEntity event itself, so listen to its parent
+        if($ev instanceof EntityCombustByEntityEvent && $ev->getEntity() instanceof Enderman && $ev->getCombuster() instanceof \pocketmine\entity\Projectile){
             $ev->setCancelled();
         }
     }
@@ -356,63 +363,53 @@ class PureEntities extends PluginBase implements Listener{
         }
     }
 
+    /** build a golem: the pumpkin must be placed last, on top */
     public function BlockPlaceEvent(BlockPlaceEvent $ev){
         if($ev->isCancelled()){
             return;
         }
 
         $block = $ev->getBlock();
-        if($block->getId() == Item::JACK_O_LANTERN || $block->getId() == Item::PUMPKIN){
-            if(
-                $block->getSide(Vector3::SIDE_DOWN)->getId() == Item::SNOW_BLOCK
-                && $block->getSide(Vector3::SIDE_DOWN, 2)->getId() == Item::SNOW_BLOCK
-            ){
-                for($y = 1; $y < 3; $y++){
-                    $block->getLevel()->setBlock($block->add(0, -$y, 0), new Air());
-                }
-                $entity = PureEntities::create("SnowGolem", Position::fromObject($block->add(0.5, -2, 0.5), $block->level));
-                if($entity != null){
-                    $entity->spawnToAll();
-                }
-                $ev->setCancelled();
-            }elseif(
-                $block->getSide(Vector3::SIDE_DOWN)->getId() == Item::IRON_BLOCK
-                && $block->getSide(Vector3::SIDE_DOWN, 2)->getId() == Item::IRON_BLOCK
-            ){
-                $first = $block->getSide(Vector3::SIDE_EAST);
-                $second = $block->getSide(Vector3::SIDE_EAST);
-                if(
-                    $first->getId() == Item::IRON_BLOCK
-                    && $second->getId() == Item::IRON_BLOCK
-                ){
-                    $block->getLevel()->setBlock($first, new Air());
-                    $block->getLevel()->setBlock($second, new Air());
-                }else{
-                    $first = $block->getSide(Vector3::SIDE_NORTH);
-                    $second = $block->getSide(Vector3::SIDE_SOUTH);
-                    if(
-                        $first->getId() == Item::IRON_BLOCK
-                        && $second->getId() == Item::IRON_BLOCK
-                    ){
-                        $block->getLevel()->setBlock($first, new Air());
-                        $block->getLevel()->setBlock($second, new Air());
-                    }else{
-                        return;
-                    }
-                }
+        if($block->getId() !== Block::PUMPKIN && $block->getId() !== Block::JACK_O_LANTERN){
+            return;
+        }
 
-                if($second != null){
-                    $entity = PureEntities::create("IronGolem", Position::fromObject($block->add(0.5, -2, 0.5), $block->level));
-                    if($entity != null){
-                        $entity->spawnToAll();
-                    }
+        $body = $block->getSide(Vector3::SIDE_DOWN);
+        $legs = $block->getSide(Vector3::SIDE_DOWN, 2);
+        $type = null;
+        $used = [$body, $legs];
 
-                    $block->getLevel()->setBlock($entity, new Air());
-                    $block->getLevel()->setBlock($block->add(0, -1, 0), new Air());
-                    $ev->setCancelled();
+        if($body->getId() === Block::SNOW_BLOCK && $legs->getId() === Block::SNOW_BLOCK){
+            $type = "SnowGolem";
+        }elseif($body->getId() === Block::IRON_BLOCK && $legs->getId() === Block::IRON_BLOCK){
+            // the arms are beside the body block, one below the pumpkin, along either axis
+            foreach([[Vector3::SIDE_EAST, Vector3::SIDE_WEST], [Vector3::SIDE_NORTH, Vector3::SIDE_SOUTH]] as $sides){
+                $first = $body->getSide($sides[0]);
+                $second = $body->getSide($sides[1]);
+                if($first->getId() === Block::IRON_BLOCK && $second->getId() === Block::IRON_BLOCK){
+                    $type = "IronGolem";
+                    $used[] = $first;
+                    $used[] = $second;
+                    break;
                 }
             }
         }
+
+        if($type === null){
+            return;
+        }
+
+        $entity = PureEntities::create($type, Position::fromObject($block->add(0.5, -2, 0.5), $block->level));
+        if($entity === null){
+            $this->getLogger()->warning("Could not create " . $type);
+            return;
+        }
+
+        $ev->setCancelled();
+        foreach($used as $part){
+            $block->getLevel()->setBlock($part, new Air());
+        }
+        $entity->spawnToAll();
     }
 
     public function BlockBreakEvent(BlockBreakEvent $ev){

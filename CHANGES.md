@@ -226,3 +226,13 @@ Right-click (tap the button on) a mob to use the held item.
 - Spiders keep climbing when the player is at or over the edge above them.
 - Spiders walk off an edge to reach a player below, and crawl down the wall without fall damage.
 - Spiders no longer back away from a high ledge when the player is below.
+
+## 1.37
+
+- Restored the 1.15 behaviour for feeding, breeding, shearing and taming: only an owner's hit on their own pet counts as a tap, and animals and wolves keep the "no AI" flag (chickens and rabbits still turn it off).
+
+## 1.38
+
+- Fixed: the plugin was disabled at startup (EntityCombustByEntityEvent has no handler list), so feeding, breeding, shearing, taming and every other event did nothing.
+- Fixed: rabbits crashed the world tick (missing startPanic()).
+- Fixed: mob spawners never noticed a player nearby (wrong Player import).
