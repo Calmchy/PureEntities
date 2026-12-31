@@ -6,6 +6,7 @@ use milk\pureentities\entity\animal\WalkingAnimal;
 use pocketmine\item\Item;
 use pocketmine\Player;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
+use pocketmine\event\entity\EntityDamageEvent;
 
 class Chicken extends WalkingAnimal{
     const NETWORK_ID = 10;
@@ -22,6 +23,19 @@ class Chicken extends WalkingAnimal{
         parent::initEntity();
 
         $this->limitHealth(4);
+    }
+
+    // chickens flutter down slowly
+    protected function getMaxFallSpeed() : float{
+        return 0.1;
+    }
+
+    // and never take fall damage
+    public function attack($damage, EntityDamageEvent $source){
+        if($source->getCause() === EntityDamageEvent::CAUSE_FALL){
+            return;
+        }
+        parent::attack($damage, $source);
     }
 
     public function getBreedFoods() : array{

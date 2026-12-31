@@ -99,6 +99,15 @@ abstract class WalkingEntity extends BaseEntity{
         }
     }
 
+    public function getSpeedBoost() : float{
+        return 1.0;
+    }
+
+    /** fastest a mob can fall, in blocks per tick */
+    protected function getMaxFallSpeed() : float{
+        return 0.6;
+    }
+
     protected function canSwim() : bool{
         return true;
     }
@@ -186,7 +195,8 @@ abstract class WalkingEntity extends BaseEntity{
             }
         }
         $probe = max(0.1, min(0.4, $this->eyeHeight - 0.2));
-        $this->motionY = $this->isWaterAt($this->y + $probe) ? 0.1 : -0.02;
+        // rise when deep, sink when near the surface, so the mob bobs
+        $this->motionY = $this->isWaterAt($this->y + $probe) ? 0.06 : -0.04;
         return true;
     }
 
@@ -293,11 +303,11 @@ abstract class WalkingEntity extends BaseEntity{
 
         if($this->isKnockback()){
             $this->move($this->motionX * $tickDiff, $this->motionY, $this->motionZ * $tickDiff);
-            $this->motionY -= 0.2 * $tickDiff;
+            $this->motionY = max($this->motionY - 0.2 * $tickDiff, -$this->getMaxFallSpeed());
             $this->updateMovement();
             return null;
         }
-        
+
         $before = $this->baseTarget;
         $this->checkTarget();
         if($this->baseTarget instanceof Creature or $before !== $this->baseTarget){
@@ -310,8 +320,8 @@ abstract class WalkingEntity extends BaseEntity{
                 $this->motionX = 0;
                 $this->motionZ = 0;
             }else{
-                $this->motionX = $this->getSpeed() * 0.15 * ($x / $diff);
-                $this->motionZ = $this->getSpeed() * 0.15 * ($z / $diff);
+                $this->motionX = $this->getSpeed() * $this->getSpeedBoost() * 0.15 * ($x / $diff);
+                $this->motionZ = $this->getSpeed() * $this->getSpeedBoost() * 0.15 * ($z / $diff);
             }
             $this->yaw = -atan2($x / $diff, $z / $diff) * 180 / M_PI;
             $this->pitch = $y == 0 ? 0 : rad2deg(-atan2($y, sqrt($x ** 2 + $z ** 2)));
@@ -325,6 +335,10 @@ abstract class WalkingEntity extends BaseEntity{
             if(!($this->baseTarget instanceof Creature)){
                 $this->moveTime = 0;
             }
+        }
+        if($this->isWaterAt($this->y + 0.05)){
+            $dx *= 0.5; // half speed in water
+            $dz *= 0.5;
         }
         $isJump = $this->checkJump($dx, $dz);
         if($this->stayTime > 0){
@@ -341,13 +355,8 @@ abstract class WalkingEntity extends BaseEntity{
         }
 
         if(!$isJump){
-            if($this->onGround){
-                $this->motionY = 0;
-            }elseif($this->motionY > -$this->gravity * 4){
-                $this->motionY = -$this->gravity * 4;
-            }else{
-                $this->motionY -= $this->gravity;
-            }
+            // on ground keep a small downward push, otherwise fall faster each tick
+            $this->motionY = $this->onGround ? -0.08 : max($this->motionY - 0.08, -$this->getMaxFallSpeed());
         }
         $this->updateMovement();
         return $this->baseTarget;

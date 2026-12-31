@@ -155,6 +155,10 @@ class Creeper extends WalkingMonster implements Explosive{
 
         $dx = $this->motionX * $tickDiff;
         $dz = $this->motionZ * $tickDiff;
+        if($this->isWaterAt($this->y + 0.05)){
+            $dx *= 0.5; // half speed in water
+            $dz *= 0.5;
+        }
         $isJump = $this->checkJump($dx, $dz);
         if($this->stayTime > 0){
             $this->stayTime -= $tickDiff;
@@ -170,13 +174,8 @@ class Creeper extends WalkingMonster implements Explosive{
         }
 
         if(!$isJump){
-            if($this->onGround){
-                $this->motionY = 0;
-            }elseif($this->motionY > -$this->gravity * 4){
-                $this->motionY = -$this->gravity * 4;
-            }else{
-                $this->motionY -= $this->gravity;
-            }
+            // on ground keep a small downward push, otherwise fall faster each tick
+            $this->motionY = $this->onGround ? -0.08 : max($this->motionY - 0.08, -0.6);
         }
         $this->updateMovement();
         return true;
