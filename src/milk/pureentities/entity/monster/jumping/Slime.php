@@ -45,6 +45,8 @@ class Slime extends JumpingMonster{
     /** ticks after death before the children appear */
     const SPLIT_AFTER = 15;
     const FOLLOW_RANGE = 16;
+    /** smallest size that hurts on contact */
+    const MIN_ATTACK_SIZE = 2;
 
     public $width = 1.02;
     public $length = 1.02;
@@ -56,6 +58,10 @@ class Slime extends JumpingMonster{
     private $airborne = false;
     private $hasSplit = false;
 
+    /** ANIMATION TEST BUILD: each new slime or magma cube takes the next mode, 1 to 4 */
+    private static $nextMode = 0;
+    private $animMode = 1;
+
     public function getName(){
         return "Slime";
     }
@@ -63,6 +69,11 @@ class Slime extends JumpingMonster{
     public function initEntity(){
         $saved = isset($this->namedtag->Size) ? (int) $this->namedtag["Size"] : 0;
         parent::initEntity();
+
+        $this->animMode = self::$nextMode++ % 4 + 1;
+        if($this->animMode === 2 || $this->animMode === 4){
+            $this->setDataProperty(self::DATA_NO_AI, self::DATA_TYPE_BYTE, 0);
+        }
 
         if(in_array($saved, self::SIZES, true)){
             $health = $this->getHealth();
@@ -94,11 +105,24 @@ class Slime extends JumpingMonster{
 
         $this->setMaxHealth($size * $size);
         $this->setHealth($size * $size);
-        // by difficulty: peaceful, easy, normal, hard
-        $this->setDamage($size === 1 ? [0, 0, 0, 0] : ($size === 2 ? [0, 2, 2, 3] : [0, 3, 4, 6]));
+        $this->setDamage($this->getDamageTable($size));
 
         $key = Entity::class . "::DATA_SLIME_SIZE";
         $this->setDataProperty(defined($key) ? constant($key) : self::DATA_SIZE, self::DATA_TYPE_BYTE, $size);
+    }
+
+    /** contact damage by difficulty: peaceful, easy, normal, hard */
+    protected function getDamageTable(int $size) : array{
+        return $size === 1 ? [0, 0, 0, 0] : ($size === 2 ? [0, 2, 2, 3] : [0, 3, 4, 6]);
+    }
+
+    protected function getHopVelocity() : float{
+        return static::HOP_UP;
+    }
+
+    /** [push up per tick, fastest rise or sink, hop velocity at the surface] */
+    protected function getLiquidPhysics() : array{
+        return [static::BUOYANCY, static::WATER_MAX, static::WATER_HOP];
     }
 
     public function targetOption(Creature $creature, float $distance) : bool{
@@ -146,6 +170,12 @@ class Slime extends JumpingMonster{
             return null;
         }
 
+        $label = "test " . $this->animMode;
+        if($this->getNameTag() !== $label){
+            $this->setNameTag($label);
+            $this->setNameTagVisible(true);
+        }
+
         if($this->isKnockback()){
             $this->move($this->motionX * $tickDiff, $this->motionY, $this->motionZ * $tickDiff);
             $this->motionY = max($this->motionY - 0.2 * $tickDiff, -self::MAX_FALL);
@@ -168,32 +198,34 @@ class Slime extends JumpingMonster{
             $this->face();
             $this->fallDistance = 0;
             $this->airborne = false;
+            list($buoyancy, $max, $hop) = $this->getLiquidPhysics();
             if($this->isLiquidAt($this->y + $this->height * 0.5)){
-                $this->motionY = min(self::WATER_MAX, $this->motionY + self::BUOYANCY);
+                $this->motionY = min($max, $this->motionY + $buoyancy);
             }else{
                 $this->jumpDelay -= $tickDiff;
                 if($this->jumpDelay <= 0){
-                    $this->jumpDelay = mt_rand(self::CHASE_DELAY[0], self::CHASE_DELAY[1]);
-                    $this->motionY = self::WATER_HOP;
+                    $this->jumpDelay = mt_rand(static::CHASE_DELAY[0], static::CHASE_DELAY[1]);
+                    $this->motionY = $hop;
                 }else{
-                    $this->motionY = max(-self::WATER_MAX, $this->motionY - self::BUOYANCY / 2);
+                    $this->motionY = max(-$max, $this->motionY - $buoyancy / 2);
                 }
             }
             $this->pushForward($speed * 0.5);
         }elseif($this->onGround && $this->motionY <= 0){
             if($this->airborne){
                 $this->airborne = false;
-                $delay = $chasing ? self::CHASE_DELAY : self::IDLE_DELAY;
+                $delay = $chasing ? static::CHASE_DELAY : static::IDLE_DELAY;
                 $this->jumpDelay = mt_rand($delay[0], $delay[1]);
                 $this->landEffect();
+                $this->sendMotion(0, 0, 0);
             }
             $this->face();
             $this->jumpDelay -= $tickDiff;
             if($this->jumpDelay <= 0){
                 $this->airborne = true;
-                $this->motionY = self::HOP_UP;
+                $this->motionY = $this->getHopVelocity();
                 $this->pushForward($speed);
-                $this->playSquish();
+                $this->sendMotion($this->motionX, $this->motionY, $this->motionZ);
             }else{
                 $this->motionX = $this->motionZ = 0;
                 $this->motionY = -self::GRAVITY;
@@ -211,15 +243,14 @@ class Slime extends JumpingMonster{
         return $this->baseTarget;
     }
 
-    private function playSquish(){
-        $class = "pocketmine\\level\\sound\\PopSound";
-        if(class_exists($class)){
-            $this->level->addSound(new $class(new Vector3($this->x, $this->y, $this->z)));
+    /** modes 3 and 4 also tell the client the velocity at takeoff and landing */
+    private function sendMotion($x, $y, $z){
+        if($this->animMode >= 3){
+            $this->level->addEntityMotion($this->chunk->getX(), $this->chunk->getZ(), $this->id, $x, $y, $z);
         }
     }
 
-    private function landEffect(){
-        $this->playSquish();
+    protected function landEffect(){
         $class = "pocketmine\\level\\particle\\ItemBreakParticle";
         if(!class_exists($class)){
             return;
@@ -244,11 +275,10 @@ class Slime extends JumpingMonster{
     }
 
     public function attackEntity(Entity $player){
-        if($this->size > 1 && $this->attackDelay > 20 && $this->inReach($player, 0.2)){
+        if($this->size >= static::MIN_ATTACK_SIZE && $this->attackDelay > 20 && $this->inReach($player, 0.2)){
             $this->attackDelay = 0;
             $ev = new EntityDamageByEntityEvent($this, $player, EntityDamageEvent::CAUSE_ENTITY_ATTACK,
                 $this->getDamage(), $this->size === 4 ? 0.5 : 0.35);
-            $this->playSquish();
             $player->attack($ev->getFinalDamage(), $ev);
         }
     }
@@ -268,7 +298,7 @@ class Slime extends JumpingMonster{
         $count = mt_rand(self::SPLIT_MIN, self::SPLIT_MAX);
         for($i = 0; $i < $count; $i++){
             $angle = 2 * M_PI * $i / $count;
-            $child = PureEntities::create("Slime", new Location($this->x + cos($angle) * $this->width / 4, $this->y + 0.1,
+            $child = PureEntities::create($this->getName(), new Location($this->x + cos($angle) * $this->width / 4, $this->y + 0.1,
                 $this->z + sin($angle) * $this->width / 4, mt_rand(0, 359), 0, $this->level));
             if($child === null){
                 continue;

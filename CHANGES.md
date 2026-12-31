@@ -171,3 +171,12 @@ Right-click (tap the button on) a mob to use the held item.
 - Slimes are now registered and replace the server's own.
 - They hop (never slide), float and hop in water, and come from a spawn egg in sizes 1, 2 and 4.
 - Hitbox, health, damage and knockback follow the size; slimes split into 2-4 smaller ones.
+
+## 1.28
+
+- Slimes no longer click when they hop, land or attack. PopSound sends LevelEvent 1001 (a click), and no slime sound was found in the Genisys 0.14 server code.
+
+## 1.29
+
+- Magma cubes are now registered. Sizes 1, 2 and 4: higher, rarer hops, contact damage at every size, natural armor, splitting and magma cream.
+- Immune to fire, lava and fall damage; bob and hop out of lava; flame and lava particles on landing; no sound.

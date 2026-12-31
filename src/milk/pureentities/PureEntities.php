@@ -12,6 +12,7 @@ use milk\pureentities\entity\animal\walking\Pig;
 use milk\pureentities\entity\animal\walking\Rabbit;
 use milk\pureentities\entity\animal\walking\Sheep;
 use milk\pureentities\entity\monster\flying\Blaze;
+use milk\pureentities\entity\monster\jumping\MagmaCube;
 use milk\pureentities\entity\monster\jumping\Slime;
 use milk\pureentities\entity\monster\flying\Ghast;
 use milk\pureentities\entity\monster\walking\CaveSpider;
@@ -78,7 +79,7 @@ class PureEntities extends PluginBase implements Listener{
             Enderman::class,
             Ghast::class,
             IronGolem::class,
-            //MagmaCube::class,
+            MagmaCube::class,
             Mooshroom::class,
             Ocelot::class,
             Pig::class,
@@ -128,6 +129,7 @@ class PureEntities extends PluginBase implements Listener{
         Entity::registerEntity(Villager::class, true);
         Entity::registerEntity(Witch::class, true);
         Entity::registerEntity(Slime::class, true);
+        Entity::registerEntity(MagmaCube::class, true);
 
         $this->getServer()->getPluginManager()->registerEvents($this, $this);
         $this->getServer()->getScheduler()->scheduleRepeatingTask(new \milk\pureentities\task\AutoSpawnTask($this), 200);
