@@ -192,3 +192,37 @@ Right-click (tap the button on) a mob to use the held item.
 - Spiders (and cave spiders) are neutral at light 12 or more, hostile at 11 or less, and retaliate when hit. Follow range 16.
 - They climb walls, leap at close targets with a cooldown, and are immune to poison.
 - They stroll, pause, look around and watch nearby players. Melee attacks once per second.
+
+## 1.32
+
+- Spider light: block light and time/weather-adjusted sky light. Shade near open sky counts as lit in daytime; rain and thunder darken.
+- Spiders check light at the moment of picking a target and scan every 4 ticks.
+- A newly provoked or newly spawned spider can bite at once; spiders also bite while knocked back.
+- Leaps stop moving forward once the target is in reach.
+
+## 1.33
+
+- Spiders and cave spiders chase at 4.8 blocks per second in every direction and stroll at 2.
+- Slower leap, so it no longer outpaces a sprinting player.
+- Spiders look for a target every tick.
+- Cave spiders poison on normal (7 s) and hard (15 s); hitbox is now 0.7 x 0.5.
+
+## 1.34
+
+- Spiders and cave spiders are slower: chase 3 blocks per second, stroll 1.4, shorter leap.
+- Targets are picked up after at most half a second.
+- An unprovoked spider gives up its chase after a few seconds in bright light.
+
+## 1.35
+
+- Spiders and cave spiders climb more slowly.
+
+## 1.36
+
+- Spiders and cave spiders have a shorter bite and cannot bite a target standing a full block higher.
+
+## Spider climbing fix
+
+- Spiders keep climbing when the player is at or over the edge above them.
+- Spiders walk off an edge to reach a player below, and crawl down the wall without fall damage.
+- Spiders no longer back away from a high ledge when the player is below.

@@ -2,18 +2,20 @@
 
 namespace milk\pureentities\entity\monster\walking;
 
+use pocketmine\entity\Effect;
+use pocketmine\entity\Entity;
+use pocketmine\entity\Living;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\item\Item;
 
 class CaveSpider extends Spider{
     const NETWORK_ID = 40;
 
-    public $width = 0.9;
-    public $height = 0.8;
+    /** poison ticks by difficulty: peaceful, easy, normal (7 s), hard (15 s) */
+    const POISON_TICKS = [0, 0, 140, 300];
 
-    public function getSpeed() : float{
-        return 1.3;
-    }
+    public $width = 0.7;
+    public $height = 0.5;
 
     public function initEntity(){
         parent::initEntity();
@@ -24,6 +26,14 @@ class CaveSpider extends Spider{
 
     public function getName(){
         return "CaveSpider";
+    }
+
+    protected function onBite(Entity $target){
+        // difficulty-scaled Poison I; nothing on easy
+        $ticks = self::POISON_TICKS[$this->server->getDifficulty()] ?? 0;
+        if($ticks > 0 && $target instanceof Living && $target->isAlive()){
+            $target->addEffect(Effect::getEffect(Effect::POISON)->setDuration($ticks)->setAmplifier(0));
+        }
     }
 
     public function getDrops(){
