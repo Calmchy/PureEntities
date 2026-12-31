@@ -9,19 +9,41 @@ use pocketmine\entity\Entity;
 use pocketmine\entity\Explosive;
 use pocketmine\event\entity\ExplosionPrimeEvent;
 use pocketmine\level\Explosion;
+use pocketmine\level\particle\HugeExplodeParticle;
+use pocketmine\level\particle\LargeExplodeParticle;
+use pocketmine\level\sound\ExplodeSound;
+use pocketmine\level\sound\TNTPrimeSound;
 use pocketmine\math\Vector2;
+use pocketmine\math\Vector3;
+use pocketmine\nbt\tag\ByteTag;
+use pocketmine\Player;
 use pocketmine\nbt\tag\IntTag;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\item\Item;
 
 class Creeper extends WalkingMonster implements Explosive{
     const NETWORK_ID = 33;
+    // creeper metadata ids, same as pocketmine\entity\Creeper in Genisys 0.14
+    const DATA_SWELL_DIRECTION = 16;
+    const DATA_SWELL = 17;
+    const DATA_SWELL_OLD = 18;
     const DATA_POWERED = 19;
+
+    /** squared distance to the target at which the fuse lights (3 blocks) */
+    const IGNITE_DISTANCE = 9;
+    /** squared distance at which a lit fuse starts to die down (7 blocks) */
+    const CANCEL_DISTANCE = 49;
+    /** ticks from lighting to the explosion */
+    const FUSE_TIME = 30;
 
     public $width = 0.72;
     public $height = 1.8;
 
     private $bombTime = 0;
+    /** true while the fuse counts up */
+    private $swelling = false;
+    /** lit with flint and steel: cannot be defused */
+    private $ignited = false;
 
     public function getSpeed() : float{
         return 0.9;
@@ -30,12 +52,16 @@ class Creeper extends WalkingMonster implements Explosive{
     public function initEntity(){
         parent::initEntity();
 
+        // $this->namedtag["x"] reads the value; $this->namedtag->x is the tag object, which is always true
         if(isset($this->namedtag->IsPowered)){
-            $this->setDataProperty(self::DATA_POWERED, self::DATA_TYPE_BYTE, $this->namedtag->IsPowerd ? 1 : 0);
+            $this->setDataProperty(self::DATA_POWERED, self::DATA_TYPE_BYTE, $this->namedtag["IsPowered"] ? 1 : 0);
         }elseif(isset($this->namedtag->powered)){
-            $this->setDataProperty(self::DATA_POWERED, self::DATA_TYPE_BYTE, $this->namedtag->powered ? 1 : 0);
+            $this->setDataProperty(self::DATA_POWERED, self::DATA_TYPE_BYTE, $this->namedtag["powered"] ? 1 : 0);
         }
 
+        if(isset($this->namedtag->Ignited)){
+            $this->ignited = (bool) $this->namedtag["Ignited"];
+        }
         if(isset($this->namedtag->BombTime)){
             $this->bombTime = (int) $this->namedtag["BombTime"];
         }
@@ -46,13 +72,14 @@ class Creeper extends WalkingMonster implements Explosive{
     }
 
     public function setPowered($value = true){
-        $this->namedtag->powered = $value;
+        $this->namedtag->powered = new ByteTag("powered", $value ? 1 : 0);
         $this->setDataProperty(self::DATA_POWERED, self::DATA_TYPE_BYTE, $value ? 1 : 0);
     }
 
     public function saveNBT(){
         parent::saveNBT();
         $this->namedtag->BombTime = new IntTag("BombTime", $this->bombTime);
+        $this->namedtag->Ignited = new ByteTag("Ignited", $this->ignited ? 1 : 0);
     }
 
     public function getName(){
@@ -64,28 +91,114 @@ class Creeper extends WalkingMonster implements Explosive{
         return $creature instanceof \pocketmine\Player && parent::targetOption($creature, $distance);
     }
 
-    // creepers run from ocelots and cats
-    protected function checkTarget(){
+    private function findCat(){
         foreach($this->level->getEntities() as $entity){
             if($entity instanceof Ocelot && $entity->isAlive() && !$entity->closed && $this->distanceSquared($entity) <= 36){
-                $this->bombTime = 0;
-                $this->moveTime = 20;
-                $this->baseTarget = $this->escapePoint($entity);
-                return;
+                return $entity;
             }
+        }
+        return null;
+    }
+
+    // creepers run from ocelots and cats
+    protected function checkTarget(){
+        $cat = $this->findCat();
+        if($cat !== null){
+            $this->moveTime = 20;
+            $this->baseTarget = $this->escapePoint($cat);
+            return;
         }
         parent::checkTarget();
     }
 
+    public function isFuseLit() : bool{
+        return $this->ignited || $this->bombTime > 0;
+    }
+
+    public function onInteract(Player $player, Item $item) : bool{
+        if($item->getId() !== Item::FLINT_STEEL || $this->ignited){
+            return false;
+        }
+        $this->ignited = true;
+        if($player->isSurvival()){
+            $item->setDamage($item->getDamage() + 1);
+            if($item->getDamage() >= 65){
+                $item = Item::get(Item::AIR, 0, 0);
+            }
+            $player->getInventory()->setItemInHand($item);
+        }
+        return true;
+    }
+
+    /** true if the fuse should count up this tick */
+    private function shouldSwell() : bool{
+        if($this->ignited){
+            return true;
+        }
+        $target = $this->baseTarget;
+        if(!($target instanceof Creature) || $target->closed){
+            return false;
+        }
+        $distance = $this->distanceSquared($target);
+        if($this->swelling ? $distance >= self::CANCEL_DISTANCE : $distance > self::IGNITE_DISTANCE){
+            return false;
+        }
+        return $this->targetOption($target, $distance) && $this->canSee($target) && $this->findCat() === null;
+    }
+
+    /** counts the fuse up or down; returns false once the creeper has exploded */
+    private function updateFuse($tickDiff) : bool{
+        $swelling = $this->shouldSwell();
+        if($swelling && !$this->swelling){
+            $this->level->addSound(new TNTPrimeSound($this));
+        }
+        $this->swelling = $swelling;
+
+        $old = $this->bombTime;
+        $this->bombTime = $swelling ? $old + $tickDiff : max(0, $old - $tickDiff);
+
+        // the client may not animate a mob flagged "no AI", so lift the flag while the fuse is lit
+        $this->setDataProperty(self::DATA_NO_AI, self::DATA_TYPE_BYTE, $this->isFuseLit() ? 0 : 1);
+        // drives the client's swell and flash; only changed values are sent
+        $this->setDataProperty(self::DATA_SWELL_DIRECTION, self::DATA_TYPE_BYTE, $swelling ? 1 : -1);
+        $this->setDataProperty(self::DATA_SWELL_OLD, self::DATA_TYPE_INT, $old);
+        $this->setDataProperty(self::DATA_SWELL, self::DATA_TYPE_INT, $this->bombTime);
+
+        if($this->bombTime >= self::FUSE_TIME){
+            $this->explode();
+            if($this->closed){
+                return false;
+            }
+            // a plugin cancelled the explosion
+            $this->bombTime = 0;
+            $this->swelling = $this->ignited = false;
+        }
+        return true;
+    }
+
+    /** central blast, a ring of smaller ones and the boom */
+    private function blastEffect(){
+        $center = new Vector3($this->x, $this->y + 0.9, $this->z);
+        $this->level->addParticle(new HugeExplodeParticle($center));
+        for($i = 0; $i < 8; $i++){
+            $angle = M_PI * $i / 4;
+            $this->level->addParticle(new LargeExplodeParticle($center->add(cos($angle) * 1.8, ($i % 2) - 0.5, sin($angle) * 1.8)));
+        }
+        $this->level->addSound(new ExplodeSound($center));
+    }
+
     public function explode(){
-        $this->server->getPluginManager()->callEvent($ev = new ExplosionPrimeEvent($this, 2.8, true));
+        $this->server->getPluginManager()->callEvent($ev = new ExplosionPrimeEvent($this, $this->isPowered() ? 5.6 : 2.8, true));
 
         if(!$ev->isCancelled()){
             $explosion = new Explosion($this, $ev->getForce(), $this);
-            if($ev->isBlockBreaking()){
+            // water shields the blocks, entities are still hurt
+            if($ev->isBlockBreaking() && !$this->isWaterAt($this->y + 0.05)){
                 $explosion->explodeA();
             }
-            $explosion->explodeB();
+            if($explosion->explodeB()){
+                $this->blastEffect();
+            }
             $this->close();
         }
     }
@@ -108,6 +221,15 @@ class Creeper extends WalkingMonster implements Explosive{
         $this->lastUpdate = $currentTick;
         $this->entityBaseTick($tickDiff);
 
+        // the target is frozen while the fuse is lit, so nothing restarts the chase
+        if($this->isMovement() && !$this->isFuseLit()){
+            $this->checkTarget();
+        }
+
+        if(!$this->updateFuse($tickDiff)){
+            return false;
+        }
+
         if(!$this->isMovement()){
             return true;
         }
@@ -123,33 +245,23 @@ class Creeper extends WalkingMonster implements Explosive{
             return true;
         }
 
-        $before = $this->baseTarget;
-        $this->checkTarget();
+        $lit = $this->isFuseLit();
+        if($lit){
+            // stand still and swell; gravity and water bobbing still apply below
+            $this->motionX = $this->motionZ = 0;
+        }
 
-        if($this->baseTarget instanceof Creature || $before != $this->baseTarget || ($this->inLiquid && $this->baseTarget instanceof Vector3)){
-            $x = $this->baseTarget->x - $this->x;
-            $y = $this->baseTarget->y - $this->y;
-            $z = $this->baseTarget->z - $this->z;
-
+        $target = $this->baseTarget;
+        if($target instanceof Vector3){
+            $x = $target->x - $this->x;
+            $y = $target->y - $this->y;
+            $z = $target->z - $this->z;
             $diff = abs($x) + abs($z) ?: 1;
-            $target = $this->baseTarget;
-            $distance = sqrt(pow($this->x - $target->x, 2) + pow($this->z - $target->z, 2));
-            if($distance <= 4.5){
-                if($target instanceof Creature){
-                    $this->bombTime += $tickDiff;
-                    if($this->bombTime >= 64){
-                        $this->explode();
-                        return false;
-                    }
-                }else if(pow($this->x - $target->x, 2) + pow($this->z - $target->z, 2) <= 1){
+
+            if(!$lit){
+                if(!($target instanceof Creature) && $x * $x + $z * $z <= 1){
                     $this->moveTime = 0;
                 }
-            }else{
-                $this->bombTime -= $tickDiff;
-                if($this->bombTime < 0){
-                    $this->bombTime = 0;
-                }
-
                 $this->motionX = $this->getSpeed() * 0.15 * ($x / $diff);
                 $this->motionZ = $this->getSpeed() * 0.15 * ($z / $diff);
             }

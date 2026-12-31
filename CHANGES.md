@@ -105,3 +105,44 @@ Right-click (tap the button on) a mob to use the held item.
 
 - Rabbits hop with pauses, flee from attackers and have coat colours.
 - Fixed a witch crash: the swiftness potion used a constant the server does not have.
+
+## 1.16
+
+- Creepers stand still while the fuse is lit (30 ticks). It lights within 3 blocks and dies down past 7 blocks or out of sight.
+- Creepers send swell metadata and play a fuse hiss.
+- Flint and steel lights a creeper.
+- Powered creepers explode with double force; unpowered ones are no longer read as powered.
+- A creeper exploding in water leaves blocks intact.
+
+## 1.17
+
+- Particle effects while a creeper charges and when it explodes, plus an explosion sound.
+
+## 1.18
+
+- Removed the creeper charge particles; the "no AI" flag is lifted while the fuse is lit so the client can animate it.
+- Skeletons shelter from daylight under any overhead block (trees, overhangs, caves) as well as in water, whichever is nearest.
+
+## 1.19
+
+- Skeleton arrows start up to 0.9 blocks forward, so crowded skeletons can shoot.
+- A skeleton hit by another skeleton's arrow fights back.
+
+## 1.20
+
+- Shears take a snow golem's pumpkin and drop it.
+- Snow golems have 4 health and move slower.
+
+## 1.21
+
+- Snow golems drop 0-15 snowballs however they die.
+
+## 1.22
+
+- Endermen refuse all projectile damage, knockback and fire, and teleport away, also just before impact.
+- Endermen teleport out of water and rain, only onto dry solid ground with 3 blocks of air.
+
+## 1.23
+
+- Endermen are neutral: they only turn on whoever stares at their head or hits them.
+- Angry endermen send screaming metadata, teleport to distant or hidden enemies and hit and run.

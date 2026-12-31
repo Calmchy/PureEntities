@@ -14,6 +14,7 @@ use pocketmine\item\Item;
 use pocketmine\block\Block;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\math\Math;
+use pocketmine\nbt\tag\ByteTag;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\DoubleTag;
 use pocketmine\nbt\tag\ListTag;
@@ -23,11 +24,46 @@ use pocketmine\entity\Creature;
 
 class SnowGolem extends WalkingMonster implements ProjectileSource{
     const NETWORK_ID = 21;
+    /** metadata byte whose 0x10 bit means "sheared", as for sheep */
+    const DATA_SHEARED = 16;
 
     public $width = 0.6;
     public $height = 1.8;
 
     private $meltTime = 0;
+    private $sheared = false;
+
+    // a little slower than other mobs, as in the original game (0.2 against 0.25)
+    public function getSpeed() : float{
+        return 0.8;
+    }
+
+    public function isSheared() : bool{
+        return $this->sheared;
+    }
+
+    private function setSheared(bool $value){
+        $this->sheared = $value;
+        $this->setDataProperty(self::DATA_SHEARED, self::DATA_TYPE_BYTE, $value ? 0x10 : 0);
+    }
+
+    public function onInteract(Player $player, Item $item) : bool{
+        if($item->getId() !== Item::SHEARS || $this->sheared){
+            return false;
+        }
+        $this->setSheared(true);
+        $this->level->dropItem($this->add(0, 1.5, 0), Item::get(Item::PUMPKIN, 0, 1));
+        if(!$player->isCreative()){
+            $item->setDamage($item->getDamage() + 1);
+            $player->getInventory()->setItemInHand($item->getDamage() >= 238 ? Item::get(Item::AIR, 0, 0) : $item);
+        }
+        return true;
+    }
+
+    public function saveNBT(){
+        parent::saveNBT();
+        $this->namedtag->Sheared = new ByteTag("Sheared", $this->sheared ? 1 : 0);
+    }
 
     public function entityBaseTick($tickDiff = 1, $EnchantL = 0){
         $hasUpdate = parent::entityBaseTick($tickDiff, $EnchantL);
@@ -76,7 +112,9 @@ class SnowGolem extends WalkingMonster implements ProjectileSource{
     }
 
     public function initEntity(){
+        $this->setMaxHealth(4);
         parent::initEntity();
+        $this->setSheared(isset($this->namedtag->Sheared) && $this->namedtag["Sheared"]);
 
         $this->setFriendly(true);
     }
@@ -144,10 +182,9 @@ class SnowGolem extends WalkingMonster implements ProjectileSource{
     }
 
     public function getDrops(){
-        if($this->lastDamageCause instanceof EntityDamageByEntityEvent){
-            return [Item::get(Item::SNOWBALL, 0, 15)];
-        }
-        return [];
+        // 0-15 snowballs however it died (killed, melted or burned)
+        $count = mt_rand(0, 15);
+        return $count > 0 ? [Item::get(Item::SNOWBALL, 0, $count)] : [];
     }
 
 }

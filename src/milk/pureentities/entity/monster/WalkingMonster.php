@@ -5,7 +5,6 @@ namespace milk\pureentities\entity\monster;
 use milk\pureentities\entity\monster\walking\Enderman;
 use milk\pureentities\entity\WalkingEntity;
 use pocketmine\block\Block;
-use pocketmine\block\Water;
 use pocketmine\entity\Effect;
 use pocketmine\entity\Entity;
 use pocketmine\event\entity\EntityDamageEvent;
@@ -117,21 +116,24 @@ abstract class WalkingMonster extends WalkingEntity implements Monster{
     }
 
     /** true if nothing above the head blocks the sun (glass lets it through) */
-    private function seesSky() : bool{
-        $x = Math::floorFloat($this->x);
-        $z = Math::floorFloat($this->z);
+    protected function seesSky() : bool{
+        return !$this->hasRoof(Math::floorFloat($this->x), Math::floorFloat($this->y + $this->height), Math::floorFloat($this->z), 128);
+    }
+
+    /** true if something from height $y upwards blocks the sun in this column */
+    protected function hasRoof($x, $y, $z, $reach) : bool{
         $clear = [Block::GLASS, Block::GLASS_PANE, 95, 160]; // 95, 160: stained glass
-        for($y = Math::floorFloat($this->y + $this->height); $y < 128; $y++){
+        for($top = min(128, $y + $reach); $y < $top; $y++){
             $id = $this->level->getBlockIdAt($x, $y, $z);
             if($id === Block::AIR || in_array($id, $clear)){
                 continue;
             }
             $block = $this->level->getBlock(new Vector3($x, $y, $z));
             if($block->isSolid() || in_array($id, [Block::LEAVES, 161, Block::WATER, Block::STILL_WATER])){
-                return false;
+                return true;
             }
         }
-        return true;
+        return false;
     }
 
     /** undead mobs call this every tick */
@@ -206,13 +208,8 @@ abstract class WalkingMonster extends WalkingEntity implements Monster{
         $hasUpdate = parent::entityBaseTick($tickDiff, $EnchantL);
 
         $this->attackDelay += $tickDiff;
-        if($this instanceof Enderman){
-            if($this->level->getBlock(new Vector3(Math::floorFloat($this->x), (int) $this->y, Math::floorFloat($this->z))) instanceof Water){
-                $ev = new EntityDamageEvent($this, EntityDamageEvent::CAUSE_DROWNING, 2);
-                $this->attack($ev->getFinalDamage(), $ev);
-                $this->move(mt_rand(-20, 20), mt_rand(-20, 20), mt_rand(-20, 20));
-            }
-        }else{
+        // endermen handle water themselves
+        if(!($this instanceof Enderman)){
             if(!($this instanceof \milk\pureentities\entity\monster\walking\IronGolem) && !$this->hasEffect(Effect::WATER_BREATHING) && $this->isInsideOfWater()){
                 $hasUpdate = true;
                 $airTicks = $this->getDataProperty(self::DATA_AIR) - $tickDiff;

@@ -35,6 +35,7 @@ use milk\pureentities\entity\BaseEntity;
 use pocketmine\block\Air;
 use pocketmine\entity\Creature;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
+use pocketmine\event\entity\EntityCombustByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\event\server\DataPacketReceiveEvent;
 use pocketmine\network\protocol\InteractPacket;
@@ -245,7 +246,11 @@ class PureEntities extends PluginBase implements Listener{
         if($isButton && $packet->action === 2){
             // an owner's hit on their own pet counts as a tap (sit / follow), so the pet takes no damage
             $pet = $player->getLevel()->getEntity($packet->target);
-            if(!($pet instanceof BaseEntity) || !method_exists($pet, "isTamed") || !$pet->isTamed() || !$pet->isOwner($player)){
+            // flint and steel tapped on a creeper lights it instead of hitting it
+            $ignite = $pet instanceof Creeper && $item->getId() === Item::FLINT_STEEL;
+            // likewise shears on a snow golem that still has its pumpkin
+            $shear = $pet instanceof SnowGolem && !$pet->isSheared() && $item->getId() === Item::SHEARS;
+            if(!$ignite && !$shear && (!($pet instanceof BaseEntity) || !method_exists($pet, "isTamed") || !$pet->isTamed() || !$pet->isOwner($player))){
                 return;
             }
             $ev->setCancelled();
@@ -292,6 +297,13 @@ class PureEntities extends PluginBase implements Listener{
     private function debug(string $message){
         if(self::DEBUG){
             $this->getServer()->getLogger()->info("[PureEntities:debug] " . $message);
+        }
+    }
+
+    /** a burning projectile must not set an enderman alight: the server does this apart from the damage */
+    public function EntityCombustByEntityEvent(EntityCombustByEntityEvent $ev){
+        if($ev->getEntity() instanceof Enderman && $ev->getCombuster() instanceof \pocketmine\entity\Projectile){
+            $ev->setCancelled();
         }
     }
 
