@@ -1,49 +1,36 @@
-# PureEntities
-  
-Author(제작자): **[SW승원(milk0417)](https://github.com/milk0417)**  
-  
-Nukkit(Java Server) Version: [PureEntities-Nukkit](https://github.com/SW-Team/PureEntities)  
-Sub Module: [EntityManager](https://github.com/milk0417/EntityManager)
-    
-**[NOTICE] This plug-in is not perfect, the entity may move abnormally (It was written in PHP7)**
-  
-PureEntities is a plugin for implement entities.  
-The plugin provides Mob AIs like walking, auto-jumping, etc.  
-  
-PureEntities also has simple API for developers, such as **isMovement()** or **isWallCheck()**.  
-See documentation page for details.  
+# PureEntities for MCPE 0.14
 
-### Method
-  * PureEntities
-    * public static function create(int|string $type, Position $pos, ...$args) : Entity
-  * BaseEntity
-    * public function isMovement() : bool
-    * public function isFriendly() : bool
-    * public function isWallCheck() : bool
-    * public function setMovement(bool $value) : void
-    * public function setFriendly(bool $value) : void
-    * public function setWallCheck(bool $value) : void
-  * Monster
-    * public function getDamage(int $difficulty = null) : float
-    * public function setDamage(float|float[] $damage, int $difficulty = null) : void
-  * PigZombie
-    * public function isAngry() : bool
-    * public function setAngry(int $angry) : void
+Mob AI plugin for Genisys-based Minecraft PE 0.14 servers (PHP 7).
 
-### Method Examples
-``` php
-foreach(EntityManager::getEntity() as $entity){
-    $entity->setWallCheck(false);
-    $entity->setMovement(!$entity->isMovement());
+Based on [PureEntities](https://github.com/LeinneSW/PureEntities) by milk0417 (LeinneSW), modified for MCPE 0.14.
 
-    if($entity instanceof Monster){
-        $entity->setDamage(10);
+## Features
 
-        $entity->setMaxDamage(10);
-        $entity->setMinDamage(10);
-    }
-}
+- Animals: bats, chickens, cows, mooshrooms, ocelots, pigs, rabbits, sheep and villagers.
+- Monsters: zombies, skeletons, spiders, creepers, endermen, slimes, magma cubes, blazes, ghasts, witches and more.
+- Iron golems and snow golems.
+- Natural spawning near players.
+- Milking, shearing, breeding and taming.
+- Wolves and cats that follow or sit.
 
-$arrow = PureEntities::create("Arrow", $pos, $player, true);
-$zombie = PureEntities::create("Zombie", $pos);
+See [CHANGES.md](CHANGES.md) for the full history.
+
+## Install
+
 ```
+git clone https://github.com/Calmchy/PureEntities.git
+cd PureEntities
+php -d phar.readonly=0 build.php
+```
+
+Copy the new `.phar` into your server's `plugins` folder, remove any older PureEntities `.phar`, and restart.
+
+## Natural spawning
+
+Cows, pigs, sheep and chickens spawn on grass. Zombies, skeletons, spiders and creepers spawn at night. Zombie pigmen, ghasts and blazes spawn in the world named `nether`.
+
+Limits are set in `src/milk/pureentities/task/AutoSpawnTask.php`.
+
+## Credits and license
+
+Original plugin by milk0417 (LeinneSW) and contributors. Licensed under LGPL-3.0; see [LICENSE](LICENSE).
