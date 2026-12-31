@@ -3,7 +3,6 @@
 namespace milk\pureentities\entity\monster\walking;
 
 use milk\pureentities\entity\monster\WalkingMonster;
-use milk\pureentities\PureEntities;
 use pocketmine\block\Block;
 use pocketmine\entity\Creature;
 use pocketmine\entity\Entity;
@@ -403,9 +402,6 @@ class Enderman extends WalkingMonster{
             $this->spawnToAll();
         }
         $this->teleportEffect();
-        if(PureEntities::DEBUG){
-            $this->server->getLogger()->info("Enderman teleport: floor id " . $floor->getId() . " at y=" . ($y - 1) . ", feet y=" . $this->y);
-        }
         return true;
     }
 

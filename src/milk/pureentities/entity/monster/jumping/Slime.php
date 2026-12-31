@@ -58,10 +58,6 @@ class Slime extends JumpingMonster{
     private $airborne = false;
     private $hasSplit = false;
 
-    /** ANIMATION TEST BUILD: each new slime or magma cube takes the next mode, 1 to 4 */
-    private static $nextMode = 0;
-    private $animMode = 1;
-
     public function getName(){
         return "Slime";
     }
@@ -70,9 +66,13 @@ class Slime extends JumpingMonster{
         $saved = isset($this->namedtag->Size) ? (int) $this->namedtag["Size"] : 0;
         parent::initEntity();
 
-        $this->animMode = self::$nextMode++ % 4 + 1;
-        if($this->animMode === 2 || $this->animMode === 4){
-            $this->setDataProperty(self::DATA_NO_AI, self::DATA_TYPE_BYTE, 0);
+        // every slime and magma cube: "no AI" off, so the client can animate it
+        $this->setDataProperty(self::DATA_NO_AI, self::DATA_TYPE_BYTE, 0);
+
+        // clear labels an earlier test build saved to CustomName
+        if(preg_match('/^test [1-4]$/', $this->getNameTag())){
+            $this->setNameTag("");
+            $this->setNameTagVisible(false);
         }
 
         if(in_array($saved, self::SIZES, true)){
@@ -170,12 +170,6 @@ class Slime extends JumpingMonster{
             return null;
         }
 
-        $label = "test " . $this->animMode;
-        if($this->getNameTag() !== $label){
-            $this->setNameTag($label);
-            $this->setNameTagVisible(true);
-        }
-
         if($this->isKnockback()){
             $this->move($this->motionX * $tickDiff, $this->motionY, $this->motionZ * $tickDiff);
             $this->motionY = max($this->motionY - 0.2 * $tickDiff, -self::MAX_FALL);
@@ -243,11 +237,9 @@ class Slime extends JumpingMonster{
         return $this->baseTarget;
     }
 
-    /** modes 3 and 4 also tell the client the velocity at takeoff and landing */
+    /** tell the client the velocity at takeoff and landing */
     private function sendMotion($x, $y, $z){
-        if($this->animMode >= 3){
-            $this->level->addEntityMotion($this->chunk->getX(), $this->chunk->getZ(), $this->id, $x, $y, $z);
-        }
+        $this->level->addEntityMotion($this->chunk->getX(), $this->chunk->getZ(), $this->id, $x, $y, $z);
     }
 
     protected function landEffect(){

@@ -168,9 +168,6 @@ class PureEntities extends PluginBase implements Listener{
         return Entity::createEntity($type, $chunk, $nbt, ...$args);
     }
 
-    /** set to false to stop logging interactions to the console */
-    const DEBUG = true;
-
     /** @var int[] server tick of each player's last mob interaction */
     private $lastInteract = [];
 
@@ -241,7 +238,6 @@ class PureEntities extends PluginBase implements Listener{
             return;
         }
         $item = $player->getInventory()->getItemInHand();
-        $this->debug(get_class($packet) . ($isButton ? " action=" . $packet->action . " target=" . $packet->target : " use-in-air") . " item=" . $item->getId() . ":" . $item->getDamage());
 
         // action 2 is an attack, 3 is leaving a vehicle
         if($isButton && $packet->action === 3){
@@ -268,11 +264,9 @@ class PureEntities extends PluginBase implements Listener{
         }
         $entity = $isButton ? $player->getLevel()->getEntity($packet->target) : $this->getLookedAtMob($player);
         if(!($entity instanceof BaseEntity) || $entity->closed || !$entity->isAlive() || $player->distanceSquared($entity) > 64){
-            $this->debug("no mob found for this tap");
             return;
         }
         $used = $entity->onInteract($player, $item);
-        $this->debug($entity->getName() . ($used ? " used the item" : " ignored the item"));
         if($used){
             $this->lastInteract[$name] = $tick;
             $ev->setCancelled();
@@ -296,12 +290,6 @@ class PureEntities extends PluginBase implements Listener{
             }
         }
         return $best;
-    }
-
-    private function debug(string $message){
-        if(self::DEBUG){
-            $this->getServer()->getLogger()->info("[PureEntities:debug] " . $message);
-        }
     }
 
     /** a burning projectile must not set an enderman alight: the server does this apart from the damage */

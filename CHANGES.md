@@ -180,3 +180,15 @@ Right-click (tap the button on) a mob to use the held item.
 
 - Magma cubes are now registered. Sizes 1, 2 and 4: higher, rarer hops, contact damage at every size, natural armor, splitting and magma cream.
 - Immune to fire, lava and fall damage; bob and hop out of lava; flame and lava particles on landing; no sound.
+
+## 1.30
+
+- Slimes and magma cubes all use the same animation settings: client "no AI" off, velocity sent at takeoff and landing.
+- Removed the "test 1" to "test 4" labels, including ones already saved on mobs.
+- Removed debug console logging.
+
+## 1.31
+
+- Spiders (and cave spiders) are neutral at light 12 or more, hostile at 11 or less, and retaliate when hit. Follow range 16.
+- They climb walls, leap at close targets with a cooldown, and are immune to poison.
+- They stroll, pause, look around and watch nearby players. Melee attacks once per second.
