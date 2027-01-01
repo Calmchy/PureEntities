@@ -16,8 +16,10 @@ use pocketmine\Player;
 class Villager extends WalkingAnimal{
     const NETWORK_ID = 15;
 
+    // Villager dimensions (vanilla 0.14.x: width=0.6, length=0.6, height=1.9)
     public $width = 0.6;
-    public $height = 1.8;
+    public $length = 0.6;
+    public $height = 1.9;
     public $eyeHeight = 1.62;
 
     /** player being watched while standing */

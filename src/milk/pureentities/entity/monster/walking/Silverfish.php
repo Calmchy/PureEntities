@@ -10,8 +10,10 @@ use pocketmine\event\entity\EntityDamageEvent;
 class Silverfish extends WalkingMonster{
     const NETWORK_ID = 39;
 
+    // Silverfish dimensions (vanilla 0.14.x: width=0.4, length=0.4, height=0.3)
     public $width = 0.4;
-    public $height = 0.2;
+    public $length = 0.4;
+    public $height = 0.3;
 
     public function getSpeed() : float{
         return 1.4;

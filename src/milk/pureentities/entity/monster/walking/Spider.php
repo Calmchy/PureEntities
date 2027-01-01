@@ -56,8 +56,10 @@ class Spider extends WalkingMonster{
     /** block ids that are never climbed: cobweb, magma */
     const NO_CLIMB = [30, 213];
 
-    public $width = 1.3;
-    public $height = 1.12;
+    // Spider dimensions (vanilla 0.14.x: width=1.4, length=1.4, height=0.9)
+    public $width = 1.4;
+    public $length = 1.4;
+    public $height = 0.9;
 
     /** @var Creature|null whoever hit this spider */
     private $provoker = null;

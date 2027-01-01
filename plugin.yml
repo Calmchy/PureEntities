@@ -2,11 +2,12 @@
 name: PureEntities
 main: milk\pureentities\PureEntities
 #remember version and api is string, don't write it like this: 1.0.0, or there will be an exception
-version: 1.38
+version: 1.39
 api: ["2.0.0", "1.14.0"]
+geniapi: "1.7.3"
 
 load: STARTUP
 author: milk0417
-description: Implement all MCPE entities
+description: Implement all MCPE entities (patched for Genisys 0.14.x)
 website: https://github.com/milk0417/PureEntities
 commands: []

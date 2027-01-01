@@ -11,9 +11,11 @@ use pocketmine\event\entity\EntityDamageEvent;
 class Chicken extends WalkingAnimal{
     const NETWORK_ID = 10;
 
+    // Chicken dimensions (vanilla 0.14.x: width=0.4, length=0.4, height=0.7)
     public $width = 0.4;
+    public $length = 0.4;
     public $height = 0.7;
-    public $eyeHeight = 0.7;
+    public $eyeHeight = 0.5;
 
     /** share of the falling speed kept each tick (lower = slower glide) */
     const GLIDE_DAMPING = 0.6;

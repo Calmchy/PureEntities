@@ -18,7 +18,8 @@ class PigZombie extends WalkingMonster{
 
     private $angry = 0;
 
-    public $width = 0.72;
+    public $width = 0.6;
+    public $length = 0.6;
     public $height = 1.8;
     public $eyeHeight = 1.62;
 

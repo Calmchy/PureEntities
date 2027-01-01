@@ -14,9 +14,10 @@ use pocketmine\event\entity\EntityDamageByEntityEvent;
 class Mooshroom extends WalkingAnimal{
     const NETWORK_ID = 16;
 
-    // same body as a cow
+    // same body as a cow (vanilla 0.14.x: width=0.9, length=0.9, height=1.4)
     public $width = 0.9;
-    public $height = 1.3;
+    public $length = 0.9;
+    public $height = 1.4;
     public $eyeHeight = 1.2;
 
     public function getName(){

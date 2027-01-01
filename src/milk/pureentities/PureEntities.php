@@ -27,7 +27,6 @@ use milk\pureentities\entity\monster\walking\Spider;
 use milk\pureentities\entity\monster\walking\Wolf;
 use milk\pureentities\entity\monster\walking\Zombie;
 use milk\pureentities\entity\monster\walking\ZombieVillager;
-use milk\pureentities\entity\monster\walking\Witch;
 use milk\pureentities\entity\animal\walking\Villager;
 use milk\pureentities\entity\projectile\FireBall;
 use milk\pureentities\entity\projectile\SmallFireBall;
@@ -96,7 +95,6 @@ class PureEntities extends PluginBase implements Listener{
             Zombie::class,
             ZombieVillager::class,
             Villager::class,
-            Witch::class,
             FireBall::class,
             SmallFireBall::class
         ];
@@ -108,8 +106,6 @@ class PureEntities extends PluginBase implements Listener{
             Entity::registerEntity($name);
             if(
                 $name == IronGolem::class
-                || $name == FireBall::class
-                || $name == SmallFireBall::class
                 || $name == SnowGolem::class
                 || $name == ZombieVillager::class
             ){
@@ -399,10 +395,16 @@ class PureEntities extends PluginBase implements Listener{
             return;
         }
 
+        $player = $ev->getPlayer();
         $entity = PureEntities::create($type, Position::fromObject($block->add(0.5, -2, 0.5), $block->level));
         if($entity === null){
             $this->getLogger()->warning("Could not create " . $type);
             return;
+        }
+
+        // Set owner for player-created Iron Golems
+        if($type === "IronGolem" && $player instanceof Player){
+            $entity->setOwner($player);
         }
 
         $ev->setCancelled();

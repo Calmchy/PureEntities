@@ -27,8 +27,10 @@ class SnowGolem extends WalkingMonster implements ProjectileSource{
     /** metadata byte whose 0x10 bit means "sheared", as for sheep */
     const DATA_SHEARED = 16;
 
-    public $width = 0.6;
-    public $height = 1.8;
+    // Snow Golem dimensions (vanilla 0.14.x: width=0.7, length=0.7, height=1.9)
+    public $width = 0.7;
+    public $length = 0.7;
+    public $height = 1.9;
 
     private $meltTime = 0;
     private $sheared = false;

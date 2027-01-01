@@ -36,7 +36,9 @@ class Blaze extends FlyingMonster implements ProjectileSource{
     const SHOOT_RANGE = 16;
     const EYE = 1.5;
 
-    public $width = 0.72;
+    // Blaze dimensions (vanilla 0.14.x: width=0.6, length=0.6, height=1.8)
+    public $width = 0.6;
+    public $length = 0.6;
     public $height = 1.8;
     public $gravity = 0.04;
 

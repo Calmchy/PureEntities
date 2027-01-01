@@ -13,7 +13,8 @@ use pocketmine\item\Item;
 class Zombie extends WalkingMonster implements Ageable{
     const NETWORK_ID = 32;
 
-    public $width = 0.72;
+    public $width = 0.6;
+    public $length = 0.6;
     public $height = 1.8;
 
     public function getSpeed() : float{

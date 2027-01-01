@@ -10,8 +10,10 @@ use pocketmine\event\entity\EntityDamageByEntityEvent;
 class Cow extends WalkingAnimal{
     const NETWORK_ID = 11;
 
+    // Cow dimensions (vanilla 0.14.x: width=0.9, length=0.9, height=1.4)
     public $width = 0.9;
-    public $height = 1.3;
+    public $length = 0.9;
+    public $height = 1.4;
     public $eyeHeight = 1.2;
 
     public function getName(){

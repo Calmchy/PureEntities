@@ -14,8 +14,10 @@ use pocketmine\Player;
 class Sheep extends WalkingAnimal implements Colorable{
     const NETWORK_ID = 13;
 
-    public $width = 1.45;
-    public $height = 1.12;
+    // Sheep dimensions (vanilla 0.14.x: width=0.9, length=0.9, height=1.4)
+    public $width = 0.9;
+    public $length = 0.9;
+    public $height = 1.4;
 
     private $color = 0;
     private $sheared = false;

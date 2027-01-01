@@ -19,6 +19,7 @@ use pocketmine\nbt\tag\ByteTag;
 use pocketmine\Player;
 use pocketmine\nbt\tag\IntTag;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
+use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\item\Item;
 
 class Creeper extends WalkingMonster implements Explosive{
@@ -36,7 +37,8 @@ class Creeper extends WalkingMonster implements Explosive{
     /** ticks from lighting to the explosion */
     const FUSE_TIME = 30;
 
-    public $width = 0.72;
+    public $width = 0.6;
+    public $length = 0.6;
     public $height = 1.8;
 
     private $bombTime = 0;
@@ -143,7 +145,16 @@ class Creeper extends WalkingMonster implements Explosive{
         if($this->swelling ? $distance >= self::CANCEL_DISTANCE : $distance > self::IGNITE_DISTANCE){
             return false;
         }
-        return $this->targetOption($target, $distance) && $this->canSee($target) && $this->findCat() === null;
+        // Swell for players (normal targeting) OR for retaliating against Snow/Iron Golems
+        $isValidTarget = $this->targetOption($target, $distance);
+        if(!$isValidTarget){
+            // Check if we're retaliating against a golem that attacked us
+            $isRetaliating = ($target instanceof \milk\pureentities\entity\monster\walking\SnowGolem || $target instanceof \milk\pureentities\entity\monster\walking\IronGolem);
+            if(!$isRetaliating){
+                return false;
+            }
+        }
+        return $this->canSee($target) && $this->findCat() === null;
     }
 
     /** counts the fuse up or down; returns false once the creeper has exploded */
@@ -157,12 +168,11 @@ class Creeper extends WalkingMonster implements Explosive{
         $old = $this->bombTime;
         $this->bombTime = $swelling ? $old + $tickDiff : max(0, $old - $tickDiff);
 
-        // the client may not animate a mob flagged "no AI", so lift the flag while the fuse is lit
-        $this->setDataProperty(self::DATA_NO_AI, self::DATA_TYPE_BYTE, $this->isFuseLit() ? 0 : 1);
-        // drives the client's swell and flash; only changed values are sent
-        $this->setDataProperty(self::DATA_SWELL_DIRECTION, self::DATA_TYPE_BYTE, $swelling ? 1 : -1);
-        $this->setDataProperty(self::DATA_SWELL_OLD, self::DATA_TYPE_INT, $old);
-        $this->setDataProperty(self::DATA_SWELL, self::DATA_TYPE_INT, $this->bombTime);
+        // DISABLED: Swell metadata (DATA_SWELL, DATA_SWELL_OLD, DATA_SWELL_DIRECTION) crashes 0.14.x client
+        // The fuse still works internally - creeper will explode after FUSE_TIME ticks
+        // $this->setDataProperty(self::DATA_SWELL_DIRECTION, self::DATA_TYPE_BYTE, $swelling ? 1 : -1);
+        // $this->setDataProperty(self::DATA_SWELL_OLD, self::DATA_TYPE_INT, $old);
+        // $this->setDataProperty(self::DATA_SWELL, self::DATA_TYPE_INT, $this->bombTime);
 
         if($this->bombTime >= self::FUSE_TIME){
             $this->explode();
@@ -176,14 +186,11 @@ class Creeper extends WalkingMonster implements Explosive{
         return true;
     }
 
-    /** central blast, a ring of smaller ones and the boom */
+    /** central blast, minimal particles for 0.14.x compatibility */
     private function blastEffect(){
         $center = new Vector3($this->x, $this->y + 0.9, $this->z);
-        $this->level->addParticle(new HugeExplodeParticle($center));
-        for($i = 0; $i < 8; $i++){
-            $angle = M_PI * $i / 4;
-            $this->level->addParticle(new LargeExplodeParticle($center->add(cos($angle) * 1.8, ($i % 2) - 0.5, sin($angle) * 1.8)));
-        }
+        // Single basic explosion particle - 0.14.x only supports basic particles
+        $this->level->addParticle(new \pocketmine\level\particle\ExplodeParticle($center));
         $this->level->addSound(new ExplodeSound($center));
     }
 
@@ -249,22 +256,22 @@ class Creeper extends WalkingMonster implements Explosive{
         if($lit){
             // stand still and swell; gravity and water bobbing still apply below
             $this->motionX = $this->motionZ = 0;
+            // DON'T clear baseTarget - needed for shouldSwell() to continue fuse countdown
+            // $this->baseTarget = null;
         }
 
         $target = $this->baseTarget;
-        if($target instanceof Vector3){
+        if($target instanceof Vector3 && !$lit){
             $x = $target->x - $this->x;
             $y = $target->y - $this->y;
             $z = $target->z - $this->z;
             $diff = abs($x) + abs($z) ?: 1;
 
-            if(!$lit){
-                if(!($target instanceof Creature) && $x * $x + $z * $z <= 1){
-                    $this->moveTime = 0;
-                }
-                $this->motionX = $this->getSpeed() * 0.15 * ($x / $diff);
-                $this->motionZ = $this->getSpeed() * 0.15 * ($z / $diff);
+            if(!($target instanceof Creature) && $x * $x + $z * $z <= 1){
+                $this->moveTime = 0;
             }
+            $this->motionX = $this->getSpeed() * 0.15 * ($x / $diff);
+            $this->motionZ = $this->getSpeed() * 0.15 * ($z / $diff);
             $this->yaw = rad2deg(-atan2($x / $diff, $z / $diff));
             $this->pitch = $y == 0 ? 0 : rad2deg(-atan2($y, sqrt($x * $x + $z * $z)));
         }
@@ -307,6 +314,20 @@ class Creeper extends WalkingMonster implements Explosive{
 
     public function attackEntity(Entity $player){
 
+    }
+
+    public function attack($damage, EntityDamageEvent $source){
+        parent::attack($damage, $source);
+
+        // Retaliate against Snow Golems and Iron Golems that attack us
+        if(!$source->isCancelled() && $source instanceof EntityDamageByEntityEvent){
+            $damager = $source->getDamager();
+            if(($damager instanceof \milk\pureentities\entity\monster\walking\SnowGolem || $damager instanceof \milk\pureentities\entity\monster\walking\IronGolem) && $damager->isAlive()){
+                $this->baseTarget = $damager;
+                $this->moveTime = 100;
+                $this->stayTime = 0;
+            }
+        }
     }
 
     public function getDrops(){

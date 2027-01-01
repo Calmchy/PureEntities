@@ -63,8 +63,10 @@ class Rabbit extends WalkingAnimal{
     const SEND_JUMP_DATA = true;   // byte at DATA_JUMP_TYPE: 1 in the air, 0 on the ground
     const CLIENT_NO_AI = false;     // other plugin mobs send true
 
+    // Rabbit dimensions (vanilla 0.14.x: width=0.4, length=0.4, height=0.5)
     public $width = 0.4;
-    public $height = 0.75;
+    public $length = 0.4;
+    public $height = 0.5;
 
     private $variant = 0;
     private $hopDelay = 0;

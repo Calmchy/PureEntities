@@ -35,6 +35,13 @@ abstract class WalkingEntity extends BaseEntity{
     /** true if the feet were in liquid after the last move() */
     protected $inLiquid = false;
 
+    /** true when jumping to clear a low ceiling (1-block high gap) - pauses horizontal movement */
+    protected $ceilingJump = false;
+    /** ticks remaining for ceiling jump (taller entities need more time to clear 1-block steps) */
+    protected $ceilingJumpTicks = 0;
+    /** true if checkJump detected a ceiling blocking the path (but no step to jump onto) */
+    protected $ceilingBlocked = false;
+
     /** @var Vector3|null */
     private $shore = null;
 
@@ -139,7 +146,7 @@ abstract class WalkingEntity extends BaseEntity{
 
     /** true for mobs that never walk into water by themselves */
     protected function avoidsWater() : bool{
-        return false;
+        return true;
     }
 
     /** true if walking this way would put any part of the mob into (or over) water */
@@ -314,18 +321,112 @@ abstract class WalkingEntity extends BaseEntity{
         $length = sqrt($dx * $dx + $dz * $dz);
         if($length > 0){
             $ahead = $this->width / 2 + 0.3;
-            $x = Math::floorFloat($this->x + $dx / $length * $ahead);
+            $nx = $dx / $length;
+            $nz = $dz / $length;
             $y = Math::floorFloat($this->y + 0.05);
-            $z = Math::floorFloat($this->z + $dz / $length * $ahead);
-            // a solid block at foot level with two free blocks above it
-            if($this->level->getBlock(new Vector3($x, $y, $z))->isSolid()
-                && !$this->level->getBlock(new Vector3($x, $y + 1, $z))->isSolid()
-                && !$this->level->getBlock(new Vector3($x, $y + 2, $z))->isSolid()){
-                $this->jumping = true;
-                $this->motionY = 0.45;
-                return true;
+            $headY = Math::floorFloat($this->y + $this->height - 0.1);
+            // Use entity's actual head level for ceiling detection
+            // This ensures small mobs (chicken, silverfish, rabbit) also detect 1-block gaps properly
+            $ceilingY = $headY;
+
+            // Reset ceiling jump flag
+            $this->ceilingJump = false;
+
+            // Check if we're ALREADY inside a low space (ceiling at head level)
+            // This happens when entity falls into a 1-block gap or spawns in one
+            if($this->level->getBlock(new Vector3(Math::floorFloat($this->x), $ceilingY, Math::floorFloat($this->z)))->isSolid()){
+                // We're stuck in a low ceiling - try to jump out vertically
+                // Need space at headY+1 and headY+2 to stand up
+                if(!$this->level->getBlock(new Vector3(Math::floorFloat($this->x), $ceilingY + 1, Math::floorFloat($this->z)))->isSolid()
+                    && !$this->level->getBlock(new Vector3(Math::floorFloat($this->x), $ceilingY + 2, Math::floorFloat($this->z)))->isSolid()){
+                    $this->jumping = true;
+                    $this->ceilingJump = true;
+                    $this->motionY = 0.6; // Higher jump to escape
+                    $this->ceilingJumpTicks = max(3, (int)($this->height * 2));
+                    $this->motionX = 0;
+                    $this->motionZ = 0;
+                    return true;
+                }
+            }
+
+            // Check MULTIPLE points along the movement path for diagonal movement
+            // This prevents entities from squeezing through 1-block gaps at corners
+            $half = $this->width / 2;
+            // Check at multiple distances along the path (current, 1/3, 2/3, full ahead)
+            $checkDistances = [0, $ahead / 3, 2 * $ahead / 3, $ahead];
+            $checkPoints = [];
+            foreach($checkDistances as $dist){
+                $baseX = $this->x + $nx * $dist;
+                $baseZ = $this->z + $nz * $dist;
+                $checkPoints[] = [$baseX, $baseZ];                                    // center
+                $checkPoints[] = [$baseX - $nz * $half, $baseZ + $nx * $half];       // left
+                $checkPoints[] = [$baseX + $nz * $half, $baseZ - $nx * $half];       // right
+            }
+            // Also check the 4 corners of the destination bounding box
+            $destX = $this->x + $dx;
+            $destZ = $this->z + $dz;
+            $checkPoints[] = [$destX - $half, $destZ - $half]; // bottom-left
+            $checkPoints[] = [$destX + $half, $destZ - $half]; // bottom-right
+            $checkPoints[] = [$destX - $half, $destZ + $half]; // top-left
+            $checkPoints[] = [$destX + $half, $destZ + $half]; // top-right
+
+            // Vertical range to check for ceiling collision (from feet to head)
+            $footY = $y;
+            $headY = Math::floorFloat($this->y + $this->height - 0.1);
+
+            foreach($checkPoints as $point){
+                $x = Math::floorFloat($point[0]);
+                $z = Math::floorFloat($point[1]);
+
+                // Check for ceiling collision at ANY Y level from feet to head
+                // This catches 1-block gaps that hit the entity's body (not just head)
+                $ceilingHit = false;
+                $ceilingBlockY = -1;
+                for($checkY = $footY; $checkY <= $headY; $checkY++){
+                    if($this->level->getBlock(new Vector3($x, $checkY, $z))->isSolid()){
+                        $ceilingHit = true;
+                        $ceilingBlockY = $checkY;
+                        break;
+                    }
+                }
+
+                if($ceilingHit){
+                    // There's a solid block in our vertical path - we can't fit through
+                    // Check if there's a block at foot level we can jump onto (1-block step up)
+                    $blockAtFeet = $this->level->getBlock(new Vector3($x, $footY, $z));
+                    $blockAbove1 = $this->level->getBlock(new Vector3($x, $footY + 1, $z));
+                    $blockAbove2 = $this->level->getBlock(new Vector3($x, $footY + 2, $z));
+
+                    if($blockAtFeet->isSolid() && !$blockAbove1->isSolid() && !$blockAbove2->isSolid()){
+                        // There's a 1-block step up ahead with 2 blocks clearance - JUMP UP
+                        $this->jumping = true;
+                        $this->ceilingJump = true;
+                        $this->ceilingBlocked = false;
+                        // Taller entities need more jump height to clear the step
+                        $this->motionY = $this->height > 2.0 ? 0.65 : 0.55;
+                        // Taller entities need more ticks to clear the step (height * 2, min 3)
+                        $this->ceilingJumpTicks = max(3, (int)($this->height * 2));
+                        // Stop horizontal movement while jumping to avoid hitting ceiling
+                        return true;
+                    }
+                    // Ceiling ahead but no step to jump onto - can't pass, stop horizontal movement
+                    $this->ceilingBlocked = true;
+                    return false;
+                }
+
+                // Normal jump: solid block at foot level with 2 blocks clearance above
+                if($this->level->getBlock(new Vector3($x, $y, $z))->isSolid()
+                    && !$this->level->getBlock(new Vector3($x, $y + 1, $z))->isSolid()
+                    && !$this->level->getBlock(new Vector3($x, $y + 2, $z))->isSolid()){
+                    $this->jumping = true;
+                    $this->motionY = 0.5;
+                    return true;
+                }
             }
         }
+
+        // No ceiling detected ahead - clear the blocked flag
+        $this->ceilingBlocked = false;
 
         $block = $this->level->getBlock($this->add($dx, 0, $dz));
         if($block instanceof Slab || $block instanceof Stair){
@@ -387,6 +488,22 @@ abstract class WalkingEntity extends BaseEntity{
         }
         list($dx, $dz) = $this->limitStep($dx, $dz, $tickDiff);
         $isJump = $this->checkJump($dx, $dz);
+
+        // If checkJump detected a ceiling blocking the path (but no step to jump onto),
+        // stop horizontal movement to prevent glitching/sinking into blocks
+        if($this->ceilingBlocked && !$this->jumping && !$this->inLiquid){
+            $dx = $dz = 0;
+            $this->motionX = $this->motionZ = 0;
+        }
+
+        // Handle ceiling jump: pause horizontal movement while jumping up to clear low ceiling
+        if($this->ceilingJump){
+            $dx = $dz = 0;
+            $this->ceilingJumpTicks--;
+            if($this->ceilingJumpTicks <= 0){
+                $this->ceilingJump = false;
+            }
+        }
         if($this->stayTime > 0){
             $this->stayTime -= $tickDiff;
             $this->move(0, $this->motionY * $tickDiff, 0);

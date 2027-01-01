@@ -236,3 +236,21 @@ Right-click (tap the button on) a mob to use the held item.
 - Fixed: the plugin was disabled at startup (EntityCombustByEntityEvent has no handler list), so feeding, breeding, shearing, taming and every other event did nothing.
 - Fixed: rabbits crashed the world tick (missing startPanic()).
 - Fixed: mob spawners never noticed a player nearby (wrong Player import).
+
+## 1.39
+
+- Fixed: client force-quit when loading plugin (removed unknown NETWORK_ID entities: Witch=45, FireBall=85, SmallFireBall=94 which don't exist in 0.14.x protocol).
+- Fixed: entities passing through 1-block high gaps instead of climbing (WalkingEntity::checkJump() now checks full vertical range from feet to head at 16 points along path, preventing diagonal corner-squeezing).
+- Fixed: Iron Golem hitbox too small (0.3 wide) making it easily killed - corrected to vanilla 1.4×1.4×2.7 with attack reach 1.0.
+- Fixed: Iron Golem knockback immunity for entity attacks/projectiles (still takes damage, retargets attacker like Skeleton).
+- Fixed: Iron Golem speed boost (1.0 vs 0.6) when chasing hostile mobs.
+- Fixed: Iron Golem attack animation stuck after target dies (added isAlive() check).
+- Fixed: Iron Golem only excludes tamed wolves from targets (wild/angry wolves still targeted).
+- Fixed: Creeper explosion crashes 0.14.3 client (HugeExplodeParticle/LargeExplodeParticle don't exist - replaced with basic ExplodeParticle).
+- Fixed: Creeper swell metadata (DATA_SWELL, DATA_SWELL_OLD, DATA_SWELL_DIRECTION) crashes 0.14.x client - disabled metadata animation, internal fuse still works.
+- Fixed: Creeper only targets Players (not Iron Golems/Snow Golems), retaliates when hit by golems.
+- Fixed: Creeper stops movement and clears wandering target when fuse lit, then explodes after ~1.5s.
+- Fixed: Spider hitbox corrected to vanilla 1.4×1.4×0.9 (was 0.3×0.9 making bite range broken).
+- Fixed: All 21 entity dimensions updated to match Genisys vanilla (CaveSpider, Enderman, Silverfish, SnowGolem, Wolf, Blaze, Ghast, Chicken, Cow, Mooshroom, Ocelot, Pig, Rabbit, Sheep, Villager, Bat, Zombie, ZombieVillager, PigZombie, Skeleton, Spider).
+- Fixed: BaseEntity incorrectly set DATA_NO_AI=1 flag - entities have custom AI.
+- Added: geniapi: "1.7.3" for Genisys 0.14.x compatibility.

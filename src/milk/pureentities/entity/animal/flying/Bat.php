@@ -33,7 +33,9 @@ class Bat extends FlyingAnimal{
     const RANGE_DOWN = 4;
     const RANGE_UP = 6;
 
+    // Bat dimensions (vanilla 0.14.x: width=0.5, length=0.5, height=0.9)
     public $width = 0.5;
+    public $length = 0.5;
     public $height = 0.9;
 
     private $hanging = false;

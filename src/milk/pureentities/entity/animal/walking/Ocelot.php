@@ -19,8 +19,10 @@ class Ocelot extends WalkingAnimal{
 
     const NETWORK_ID = 22;
 
-    public $width = 0.72;
-    public $height = 0.9;
+    // Ocelot/Cat dimensions (vanilla 0.14.x: width=0.6, length=0.6, height=0.7)
+    public $width = 0.6;
+    public $length = 0.6;
+    public $height = 0.7;
 
     private $catType = 0;
     private $pace = 1.0;

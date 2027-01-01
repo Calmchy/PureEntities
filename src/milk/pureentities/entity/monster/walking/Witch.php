@@ -27,7 +27,9 @@ use pocketmine\nbt\tag\ShortTag;
 class Witch extends WalkingMonster implements ProjectileSource{
     const NETWORK_ID = 45;
 
+    // Witch dimensions (vanilla 0.14.x: not in protocol - kept for reference)
     public $width = 0.6;
+    public $length = 0.6;
     public $height = 1.8;
     public $eyeHeight = 1.62;
 

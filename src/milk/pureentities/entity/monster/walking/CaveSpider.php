@@ -14,7 +14,9 @@ class CaveSpider extends Spider{
     /** poison ticks by difficulty: peaceful, easy, normal (7 s), hard (15 s) */
     const POISON_TICKS = [0, 0, 140, 300];
 
+    // Cave Spider dimensions (vanilla 0.14.x: width=0.7, length=0.7, height=0.5)
     public $width = 0.7;
+    public $length = 0.7;
     public $height = 0.5;
 
     public function initEntity(){

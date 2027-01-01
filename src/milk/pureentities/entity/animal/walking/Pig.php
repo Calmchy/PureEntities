@@ -11,8 +11,10 @@ use pocketmine\event\entity\EntityDamageByEntityEvent;
 class Pig extends WalkingAnimal implements Rideable{
     const NETWORK_ID = 12;
 
-    public $width = 1.45;
-    public $height = 1.12;
+    // Pig dimensions (vanilla 0.14.x: width=0.9, length=0.9, height=0.9)
+    public $width = 0.9;
+    public $length = 0.9;
+    public $height = 0.9;
 
     public function getName(){
         return "Pig";

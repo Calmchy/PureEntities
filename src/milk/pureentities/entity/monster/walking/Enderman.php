@@ -87,8 +87,10 @@ class Enderman extends WalkingMonster{
     private $dodgeTime = 0;
     private $wetTime = 0;
 
-    public $width = 0.72;
-    public $height = 2.8;
+    // Enderman dimensions (vanilla 0.14.x: width=0.6, length=0.6, height=2.9)
+    public $width = 0.6;
+    public $length = 0.6;
+    public $height = 2.9;
 
     public function getSpeed() : float{
         return $this->enemy !== null ? self::SPEED_ANGRY : self::SPEED_IDLE;

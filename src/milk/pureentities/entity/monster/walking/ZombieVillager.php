@@ -11,7 +11,8 @@ use pocketmine\item\Item;
 class ZombieVillager extends WalkingMonster{
     const NETWORK_ID = 44;
 
-    public $width = 0.72;
+    public $width = 0.6;
+    public $length = 0.6;
     public $height = 1.8;
 
     public function getSpeed() : float{

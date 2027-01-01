@@ -24,7 +24,9 @@ class Ghast extends FlyingMonster implements ProjectileSource{
     const SPEED = 0.7;      // fireball speed, blocks per tick
     const CHARGE_DATA = 16; // metadata id of the charging face
 
+    // Ghast dimensions (vanilla 0.14.x: width=4, length=4, height=4)
     public $width = 4;
+    public $length = 4;
     public $height = 4;
 
     public function getSpeed() : float{

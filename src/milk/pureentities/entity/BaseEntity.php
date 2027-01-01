@@ -102,7 +102,7 @@ abstract class BaseEntity extends Creature{
         if(isset($this->namedtag->WallCheck)){
             $this->setWallCheck($this->namedtag["WallCheck"]);
         }
-        $this->dataProperties[self::DATA_NO_AI] = [self::DATA_TYPE_BYTE, 1];
+        // DATA_NO_AI defaults to 0 in parent; we HAVE custom AI, so don't set to 1
     }
 
     public function saveNBT(){

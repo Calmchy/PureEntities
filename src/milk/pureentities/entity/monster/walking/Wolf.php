@@ -45,8 +45,10 @@ class Wolf extends WalkingMonster{
     private $rainCheck = 0;
     private $inRain = false;
 
-    public $width = 0.72;
-    public $height = 0.9;
+    // Wolf dimensions (vanilla 0.14.x: width=0.6, length=0.6, height=1.8)
+    public $width = 0.6;
+    public $length = 0.6;
+    public $height = 1.8;
 
     public function getSpeed() : float{
         return 1.2;
